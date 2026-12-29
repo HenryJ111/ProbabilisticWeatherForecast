@@ -247,6 +247,7 @@ header {
   grid-row: span 7;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
+  position: relative;
   min-width: 0;
   margin-bottom: 16px;
   padding: 20px;
@@ -271,6 +272,112 @@ header {
   --curve: var(--snow);
 }
 
+.card h2 {
+  padding-right: 32px;
+}
+
+.card .day {
+  display: none;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.full-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.full-button:hover {
+  background: var(--hover);
+}
+
+.icon.enlarge,
+.icon.shrink {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.full-button:hover .icon {
+  stroke: var(--text);
+}
+
+.icon.shrink {
+  display: none;
+}
+
+/* A card in full screen: everything in it grows by --scale, and the chart takes the space
+   that is left. The page draws the chart at that scale itself. */
+.card.full {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  grid-template-rows: auto auto auto minmax(160px, 1fr) auto auto auto;
+  margin: 0;
+  padding: 32px 40px 56px;
+  border: 0;
+  border-radius: 0;
+  overflow-y: auto;
+}
+
+.card.full > :not(.plot, .full-button) {
+  zoom: var(--scale);
+}
+
+.card.full .plot {
+  height: 100%;
+}
+
+.card.full .day {
+  display: inline;
+}
+
+.card.full .enlarge {
+  display: none;
+}
+
+.card.full .shrink {
+  display: block;
+}
+
+.card.full .full-button {
+  top: 20px;
+  right: 20px;
+}
+
+.card.full .icon {
+  width: 24px;
+  height: 24px;
+}
+
+body:has(.card.full) {
+  overflow: hidden;
+}
+
+body:has(.card.full) #credit {
+  position: fixed;
+  z-index: 3;
+  right: 40px;
+  bottom: 16px;
+  left: 40px;
+  margin: 0;
+  font-size: 12px;
+}
+
 .headline {
   margin: 4px 0 0;
   font-size: 40px;
@@ -285,7 +392,7 @@ header {
   font-size: 14px;
 }
 
-.card svg {
+.plot {
   display: block;
   width: 100%;
   height: 226px;
@@ -297,12 +404,12 @@ header {
 }
 
 /* The chart itself handles every touch, since the shapes in it are redrawn as you move. */
-.card svg * {
+.plot * {
   pointer-events: none;
 }
 
 /* Browsers outline a clicked chart by default. Only keyboard users need that. */
-.card svg:focus:not(:focus-visible) {
+.plot:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -453,19 +560,19 @@ header {
 
 #tooltip {
   position: fixed;
-  z-index: 1;
+  z-index: 4;
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
-  font-size: 13px;
+  font-size: calc(13px * var(--scale, 1));
   pointer-events: none;
 }
 
 #tooltip strong {
   display: block;
-  font-size: 15px;
+  font-size: calc(15px * var(--scale, 1));
 }
 
 #tooltip span {
@@ -601,6 +708,66 @@ tbody th {
 
   .figures {
     font-size: 11px;
+  }
+}
+
+/* A phone on its side: the title, number and words share one line to leave room for the chart. */
+@media (max-height: 500px) {
+  .card.full {
+    grid-template-rows: auto minmax(120px, 1fr) auto auto;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 12px 24px 36px;
+  }
+
+  .card.full > * {
+    align-self: center;
+  }
+
+  .card.full .headline {
+    margin: 0;
+    font-size: 24px;
+  }
+
+  .card.full .detail {
+    margin: 0;
+  }
+
+  .card.full .plot,
+  .card.full .figures {
+    grid-column: 1 / -1;
+  }
+
+  .card.full .legend {
+    grid-column: span 2;
+  }
+
+  .card.full .range,
+  .card.full .legend {
+    margin-top: 4px;
+  }
+
+  .card.full .full-button {
+    top: 4px;
+    right: 16px;
+    height: 36px;
+  }
+
+  body:has(.card.full) #credit {
+    right: 24px;
+    bottom: 10px;
+    left: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .card.full {
+    padding: 24px 16px 56px;
+  }
+
+  body:has(.card.full) #credit {
+    right: 16px;
+    left: 16px;
   }
 }
 

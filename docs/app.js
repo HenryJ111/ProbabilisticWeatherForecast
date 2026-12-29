@@ -124,9 +124,13 @@ function svg(tag, attributes, text) {
 
 function drawChart(chart, root, isNewDay) {
   cancelAnimationFrame(chart.frame);
-  const width = root.clientWidth;
-  const height = root.clientHeight;
+  // In full screen the drawing is scaled up as a whole, so it is laid out for a smaller space.
+  const width = root.clientWidth / chart.scale;
+  const height = root.clientHeight / chart.scale;
   if (!width) return;
+
+  if (chart.scale === 1) root.removeAttribute("viewBox");
+  else root.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
   const { values } = usedMembers(forecast.days[selected], chart.key);
   const fit = chart.fits[selected];
@@ -262,7 +266,7 @@ function addReader(chart, root, view) {
   const announce = (words) => {
     root.setAttribute("aria-valuenow", position);
     root.setAttribute("aria-valuetext", words.join(" "));
-    showTooltip(root, { x: x(position), y: y(curve(position)) }, ...words);
+    showTooltip(root, { x: x(position) * chart.scale, y: y(curve(position)) * chart.scale }, ...words);
   };
 
   const drawRange = () => {
@@ -304,8 +308,8 @@ function addReader(chart, root, view) {
   drawRange();
 
   const valueAt = (event) => {
-    const across = (event.clientX - root.getBoundingClientRect().left - plot.left) / (plot.right - plot.left);
-    return snap(xFrom + across * (xTo - xFrom));
+    const at = (event.clientX - root.getBoundingClientRect().left) / chart.scale;
+    return snap(xFrom + ((at - plot.left) / (plot.right - plot.left)) * (xTo - xFrom));
   };
 
   // A mouse or pen selects a range by dragging. On a touch screen one finger only reads
@@ -398,6 +402,7 @@ function addReader(chart, root, view) {
   };
   root.onkeydown = (event) => {
     if (event.key === "Escape") {
+      if (chart.range) event.preventDefault(); // clears the range, and doesn't also leave full screen
       keyAnchor = null;
       chart.range = null;
       drawRange();
@@ -515,6 +520,8 @@ const ICONS = {
   rain: [["M12 2.5c4 4.7 6.8 8.3 6.8 12a6.8 6.8 0 0 1-13.6 0c0-3.7 2.8-7.3 6.8-12z"]],
   // One arm and its opposite, drawn three times to make six.
   snow: [0, 60, 120].map((angle) => ["M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3", `rotate(${angle} 12 12)`]),
+  enlarge: [["M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"]],
+  shrink: [["M4 14h6v6M20 10h-6V4M14 10l6-6M10 14l-6 6"]],
 };
 
 function icon(name, isUnlikely) {
@@ -575,6 +582,9 @@ function buildDay(day, i) {
 /** Show the selected day. When only the day changed, the curves move to their new shape. */
 function render(isNewDay = false) {
   const day = forecast.days[selected];
+  const date = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
+  const scale = Math.max(1, Math.min(2, innerWidth / 900, innerHeight / 620)); // for full screen
+  document.documentElement.style.setProperty("--scale", fullCard() ? scale : 1);
   hideTooltip();
 
   [...byId("days").children].forEach((button, i) => {
@@ -586,12 +596,14 @@ function render(isNewDay = false) {
     const [headline, detail] = describe(chart, chart.fits[selected]);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
+    card.querySelector(".day").textContent = ` · ${date}`;
+    chart.scale = card === fullCard() ? scale : 1;
     showMarks(chart);
     showFigures(chart, chart.fits[selected]);
-    drawChart(chart, card.querySelector("svg"), isNewDay);
+    drawChart(chart, card.querySelector(".plot"), isNewDay);
   });
 
-  byId("table-day").textContent = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
+  byId("table-day").textContent = date;
   byId("members").replaceChildren(
     ...forecast.members.map((member, i) => {
       const row = document.createElement("tr");
@@ -604,6 +616,52 @@ function render(isNewDay = false) {
     })
   );
 }
+
+// ---------- Full screen ----------
+
+const fullCard = () => document.querySelector(".card.full");
+let scrolled = 0; // where the page was before a card filled the screen
+
+/** Let one card fill the screen, or with no card, go back to the page. */
+function setFullScreen(card) {
+  const changed = card ?? fullCard();
+  if (!changed) return;
+  if (!card && document.fullscreenElement) {
+    document.exitFullscreen(); // the card follows once the window has its old size back
+    return;
+  }
+  if (card) scrolled = scrollY;
+  changed.classList.toggle("full", !!card);
+  nameFullButton(changed);
+
+  // Nothing behind the card can be reached, except the credit, which stays visible on top.
+  for (let part = changed; part !== document.body; part = part.parentElement) {
+    for (const other of part.parentElement.children) {
+      if (other !== part && other.id !== "credit" && other.id !== "tooltip") other.inert = !!card;
+    }
+  }
+  render();
+
+  if (card) {
+    // The whole page goes full screen rather than the card, so that the tooltip still shows.
+    // iPhones don't allow it, and there the card fills the browser window instead.
+    document.documentElement
+      .requestFullscreen?.()
+      .then(() => fullCard() || document.exitFullscreen())
+      .catch(() => {});
+  } else {
+    scrollTo(0, scrolled);
+  }
+}
+
+function nameFullButton(card) {
+  const button = card.querySelector(".full-button");
+  const title = card.querySelector("h2").firstChild.textContent;
+  button.title = card === fullCard() ? "Exit full screen" : "Full screen";
+  button.setAttribute("aria-label", card === fullCard() ? "Exit full screen" : `Show ${title} full screen`);
+}
+
+// ---------- Loading ----------
 
 /** The table of what each model adds to the blend, and how its temperatures were adjusted. */
 function showBlend(parts) {
@@ -691,7 +749,9 @@ function buildPage() {
     card.className = "card";
     card.dataset.key = chart.key;
     const title = document.createElement("h2");
-    title.textContent = chart.title;
+    const day = document.createElement("span"); // the date, shown in full screen only
+    day.className = "day";
+    title.append(chart.title, day);
     const headline = document.createElement("p");
     headline.className = "headline";
     const detail = document.createElement("p");
@@ -711,9 +771,15 @@ function buildPage() {
     chart.rangeLine.append(document.createElement("span"), clear);
     chart.legend = document.createElement("div");
     chart.legend.className = "legend";
-    const plot = svg("svg", { role: "slider", "aria-label": label });
+    const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
     chart.figures = buildFigures(chart);
-    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine, chart.figures);
+    const full = document.createElement("button");
+    full.type = "button";
+    full.className = "full-button";
+    full.append(icon("enlarge"), icon("shrink"));
+    full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
+    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine, chart.figures, full);
+    nameFullButton(card);
     byId("charts").append(card);
   }
 }
@@ -733,6 +799,7 @@ async function loadModel() {
   // Someone may have picked another model while this one was loading.
   if (model !== chosen()) return;
 
+  if (!loaded) setFullScreen(null);
   byId("forecast").hidden = !loaded;
   if (loaded) showForecast(loaded);
   else byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
@@ -741,6 +808,12 @@ async function loadModel() {
 buildPage();
 loadModel();
 byId("model").addEventListener("change", loadModel);
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) setFullScreen(null);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.defaultPrevented) setFullScreen(null);
+});
 window.addEventListener("resize", () => {
   if (forecast) render();
 });
