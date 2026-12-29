@@ -585,6 +585,7 @@ function buildDay(day, i) {
 function render(isNewDay = false) {
   const day = forecast.days[selected];
   const date = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
+  const shortDate = formatDate(day.date, { weekday: "short", month: "short", day: "numeric" });
   const scale = Math.max(1, Math.min(2, innerWidth / 900, innerHeight / 620)); // for full screen
   document.documentElement.style.setProperty("--scale", fullCard() ? scale : 1);
   hideTooltip();
@@ -598,7 +599,7 @@ function render(isNewDay = false) {
     const [headline, detail] = describe(chart, chart.fits[selected]);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
-    card.querySelector(".day").textContent = ` · ${date}`;
+    card.querySelector(".day").textContent = ` · ${innerWidth < 640 ? shortDate : date}`;
     chart.scale = card === fullCard() ? scale : 1;
     showMarks(chart);
     showFigures(chart, chart.fits[selected]);
@@ -739,6 +740,10 @@ function showForecast(loaded) {
 
 /** The parts of the page that stay the same whichever model is shown. */
 function buildPage() {
+  // Phones can report a turn of the screen before the page has its new size.
+  const resized = new ResizeObserver(() => {
+    if (forecast) render();
+  });
   byId("subtitle").append(` at ${TOWN.elevation} ft`);
   byId("model").append(...MODELS.map(({ name, label }) => new Option(label ?? name)));
   byId("all-snow").textContent = ALL_SNOW;
@@ -774,13 +779,17 @@ function buildPage() {
     chart.legend = document.createElement("div");
     chart.legend.className = "legend";
     const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
+    const space = document.createElement("div");
+    space.className = "plot-space";
+    space.append(plot);
+    resized.observe(space);
     chart.figures = buildFigures(chart);
     const full = document.createElement("button");
     full.type = "button";
     full.className = "full-button";
     full.append(icon("enlarge"), icon("shrink"));
     full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
-    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine, chart.figures, full);
+    card.append(title, headline, detail, space, chart.legend, chart.rangeLine, chart.figures, full);
     nameFullButton(card);
     byId("charts").append(card);
   }

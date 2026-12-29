@@ -55,6 +55,8 @@ body {
   background: var(--page);
   color: var(--text);
   font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-text-size-adjust: 100%; /* iPhones enlarge some text when turned sideways */
+  text-size-adjust: 100%;
 }
 
 main {
@@ -297,8 +299,15 @@ header {
   cursor: pointer;
 }
 
-.full-button:hover {
-  background: var(--hover);
+/* Touch screens keep the last thing tapped in its hover state, so this is for a mouse only. */
+@media (hover: hover) {
+  .full-button:hover {
+    background: var(--hover);
+  }
+
+  .full-button:hover .icon {
+    stroke: var(--text);
+  }
 }
 
 .icon.enlarge,
@@ -310,10 +319,6 @@ header {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.full-button:hover .icon {
-  stroke: var(--text);
 }
 
 .icon.shrink {
@@ -334,11 +339,23 @@ header {
   overflow-y: auto;
 }
 
-.card.full > :not(.plot, .full-button) {
+.card.full > :not(.plot-space, .full-button) {
   zoom: var(--scale);
 }
 
+.card.full h2 {
+  padding-right: 48px;
+}
+
+/* Safari would make a height of 100% as tall as the whole card, unless the chart is
+   placed inside a box of its own. */
+.card.full .plot-space {
+  position: relative;
+}
+
 .card.full .plot {
+  position: absolute;
+  inset: 0;
   height: 100%;
 }
 
@@ -371,10 +388,12 @@ body:has(.card.full) {
 body:has(.card.full) #credit {
   position: fixed;
   z-index: 3;
-  right: 40px;
-  bottom: 16px;
-  left: 40px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   margin: 0;
+  padding: 8px 40px 16px;
+  background: var(--surface); /* a card too tall for the screen scrolls behind it */
   font-size: 12px;
 }
 
@@ -711,17 +730,36 @@ tbody th {
   }
 }
 
-/* A phone on its side: the title, number and words share one line to leave room for the chart. */
-@media (max-height: 500px) {
+@media (max-width: 640px) {
   .card.full {
-    grid-template-rows: auto minmax(120px, 1fr) auto auto;
+    padding: 24px 16px 48px;
+  }
+
+  .card.full .full-button {
+    top: 16px;
+    right: 8px;
+  }
+
+  body:has(.card.full) #credit {
+    padding: 8px 16px 14px;
+  }
+}
+
+/* A phone on its side: the title, number and words share one line to leave room for the chart. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .card.full {
+    grid-template-rows: minmax(32px, auto) minmax(120px, 1fr) auto auto;
     grid-template-columns: auto auto minmax(0, 1fr);
     column-gap: 16px;
-    padding: 12px 24px 36px;
+    padding: 8px 24px 28px;
   }
 
   .card.full > * {
     align-self: center;
+  }
+
+  .card.full h2 {
+    padding: 0;
   }
 
   .card.full .headline {
@@ -731,11 +769,16 @@ tbody th {
 
   .card.full .detail {
     margin: 0;
+    padding-right: 32px;
   }
 
-  .card.full .plot,
+  .card.full .plot-space,
   .card.full .figures {
     grid-column: 1 / -1;
+  }
+
+  .card.full .plot-space {
+    align-self: stretch;
   }
 
   .card.full .legend {
@@ -743,8 +786,9 @@ tbody th {
   }
 
   .card.full .range,
-  .card.full .legend {
-    margin-top: 4px;
+  .card.full .legend,
+  .card.full .figures {
+    margin-top: 2px;
   }
 
   .card.full .full-button {
@@ -754,20 +798,8 @@ tbody th {
   }
 
   body:has(.card.full) #credit {
-    right: 24px;
-    bottom: 10px;
-    left: 24px;
-  }
-}
-
-@media (max-width: 640px) {
-  .card.full {
-    padding: 24px 16px 56px;
-  }
-
-  body:has(.card.full) #credit {
-    right: 16px;
-    left: 16px;
+    padding: 4px 24px 8px;
+    font-size: 11px;
   }
 }
 
