@@ -928,11 +928,11 @@ tbody th {
   }
 }
 
-#notes {
+details + details {
   margin-top: 16px;
 }
 
-#notes > :not(summary) {
+.notes > :not(summary) {
   max-width: 70ch;
   color: var(--text-secondary);
   font-size: 14px;
@@ -950,6 +950,34 @@ tbody th {
   white-space: nowrap;
 }
 
+/* Seven columns only just fit on a phone. */
+@media (max-width: 420px) {
+  #blend table {
+    font-size: 11px;
+    letter-spacing: -0.03em;
+  }
+
+  #blend th,
+  #blend td {
+    padding: 6px 2px;
+  }
+
+  /* So that a dash beside the elevation doesn't look like a minus sign. */
+  #blend td:nth-child(4) {
+    padding-left: 9px;
+  }
+}
+
+@media (max-width: 340px) {
+  details {
+    padding: 16px 12px;
+  }
+
+  #blend tbody th {
+    white-space: normal;
+  }
+}
+
 #credit {
   margin: 0 0 16px;
   color: var(--text-secondary);
@@ -957,10 +985,10 @@ tbody th {
 }
 
 #credit a,
-#notes a {
+.notes a {
   color: inherit;
 }
 
-#notes p {
+.notes p {
   margin: 8px 0 0;
 }

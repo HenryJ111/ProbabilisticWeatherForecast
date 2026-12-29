@@ -47,29 +47,20 @@
 
       <p id="credit"><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, adjusted for elevation</p>
 
-      <details>
-        <summary>All members for <span id="table-day"></span></summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Member</th>
-              <th scope="col">Low (°F)</th>
-              <th scope="col">High (°F)</th>
-              <th scope="col">Rain (in)</th>
-              <th scope="col">Snow (in)</th>
-            </tr>
-          </thead>
-          <tbody id="members"></tbody>
-        </table>
-      </details>
-
-      <details id="notes">
+      <details class="notes">
         <summary>How to read this</summary>
-        <p><span id="source"></span> Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them.</p>
+        <p>Weather models run the same forecast many times with slightly different starting conditions. Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them.</p>
         <p>Temperature curves peak at the most likely values, and the scale beside them is the chance per degree. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any. Point at a chart to read the chance at any value, or drag across it to get the chance of landing in a range. On a touch screen, hold one finger where the range starts and place a second finger where it ends. On the rain and snow charts, that chance is how far the curve drops between the two ends.</p>
         <p>The row of days shows each day’s median high and low, and the chance of rain or snow, whichever is more likely. It shows both when each has at least a <span id="also-likely"></span> chance.</p>
         <p>The large number on each temperature chart is the median. The row at the bottom gives the range with an 80% chance of holding the temperature, which leaves a 10% chance on each side.</p>
         <p>The colored lines mark the mean and the median (half the chance lies on each side). For rain and snow, both count dry runs as zero. Temperature charts also mark the peak density, the most likely temperature.</p>
+        <p>Days run from midnight to midnight, and today includes the hours that have already passed.</p>
+      </details>
+
+      <details class="notes">
+        <summary>Model information</summary>
+        <p id="source"></p>
+        <p><span id="run-details"></span>Every other ECMWF run stops after 6 days, so its last days can come from the run before the one shown at the top. While a new run is arriving, some numbers may be newer than the run shown at the top.</p>
         <p id="terrain"></p>
         <div id="blend">
           <table>
@@ -90,8 +81,23 @@
         </div>
         <p>When cold air is trapped in the Gorge, town can be much colder and snowier than this shows.</p>
         <p>Snow in the model counts as snow here when the adjusted temperature is <span id="all-snow"></span>°F or colder, and as rain when it is <span id="all-rain"></span>°F or warmer, with a mix in between. That cutoff is an estimate, so treat the snow chances as rough. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain is everything else, such as freezing rain.</p>
-        <p>Days run from midnight to midnight, and today includes the hours that have already passed. <span id="run-details"></span>Every other ECMWF run stops after 6 days, so its last days can come from the run before the one shown at the top. While a new run is arriving, some numbers may be newer than the run shown at the top.</p>
         <p>Forecasts come from <a href="https://www.noaa.gov">NOAA</a> (GEFS), <a href="https://www.ecmwf.int">ECMWF</a>, <a href="https://www.dwd.de">Deutscher Wetterdienst</a> (ICON) and <a href="https://weather.gc.ca">Environment and Climate Change Canada</a> (GEM) through <a href="https://open-meteo.com/">Open-Meteo</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and adjusted for this page. None of them accept liability for errors in the data.</p>
+      </details>
+
+      <details>
+        <summary>All members for <span id="table-day"></span></summary>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Member</th>
+              <th scope="col">Low (°F)</th>
+              <th scope="col">High (°F)</th>
+              <th scope="col">Rain (in)</th>
+              <th scope="col">Snow (in)</th>
+            </tr>
+          </thead>
+          <tbody id="members"></tbody>
+        </table>
       </details>
     </div>
   </main>

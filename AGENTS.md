@@ -14,7 +14,7 @@ There is no test suite.
 
 ## Files
 
-- `docs/index.html`: the page, its "How to read this" notes and the credits
+- `docs/index.html`: the page, its notes and the credits
 - `docs/style.css`: the layout, and the light and dark colors
 - `docs/icon.svg` and `docs/icon.png`: the icon for browser tabs, and for phone home screens (which need the PNG, with square corners)
 - `docs/preview.png`: the picture shown when someone shares a link. It has no numbers, so nobody mistakes it for a forecast. Its address in `docs/index.html` has to be the full one.
@@ -91,7 +91,7 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 ## Website
 
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
-- The top right has the model menu and a short line with the run time. Single models also show their terrain height there, because it explains why some are colder and snowier. The blend shows how many models loaded if any are missing. The full run time and the list of models are in "How to read this". `label` in `MODELS` is what the menu shows when it differs from the name.
+- The top right has the model menu and a short line with the run time. Single models also show their terrain height there, because it explains why some are colder and snowier. The blend shows how many models loaded if any are missing. The full run time and the list of models are in "Model information". `label` in `MODELS` is what the menu shows when it differs from the name.
 - The row of days shows each day's median high and low, and the chance of rain or snow, whichever is more likely, or both if each is at least 30% likely (`likelyTypes` in `docs/app.js`). The numbers come from the same function as the large ones on the charts.
 - The first day says "Today", going by the date in Hood River rather than the visitor's.
 - Until the first forecast arrives, faint blocks hold the page's shape (`.loading` in `docs/style.css`). Their heights are measured from the real page, so update them if the row of days or the legends change height. They don't include the second rain or snow line some days have.
@@ -108,7 +108,7 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 - A mouse selects a range by dragging. On a touch screen, one finger reads values and a second finger selects the range, so one finger can still scroll the page. Test it on a real phone, or with the DevTools command `Input.dispatchTouchEvent`, where `touchEnd` lists the fingers being lifted.
 - The button in a card's corner shows the whole card full screen (`setFullScreen` in `docs/app.js`). Arrows beside the date change the day there, because the row of days is hidden. Everything grows by the same factor, up to 2 (`chart.scale`, `--scale`), so pointer positions on the chart are divided by it. iPhones have no full screen for pages, so there the card fills the browser window. The chart sits in its own box (`.plot-space`), because Safari otherwise makes it as tall as the whole card. The Open-Meteo credit stays visible under the card. Headless Chrome refuses real full screen, so try that part in a normal browser.
 - Double-tap zoom is off (`touch-action: manipulation`), because quick taps on the days set it off. It is set on every element, because Safari starts over inside anything that scrolls. Pinching still zooms, except on the charts, where two fingers select a range.
-- "How to read this" starts closed, so anything a visitor must see, such as the Open-Meteo credit, has to be outside it.
+- The notes are in two parts. "How to read this" explains the charts, and "Model information" covers the models, run times, adjustments, blend and credits. They start closed, so anything a visitor must see, such as the Open-Meteo credit, has to be outside them.
 - Use ordinary `<script>` tags, not ES modules. Windows can serve `.js` as `text/plain`, which makes browsers block modules on the local server.
 - Handle days with no precipitation at all. In summer, snowfall will be zero for every member.
 
