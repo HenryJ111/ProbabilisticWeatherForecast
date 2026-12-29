@@ -49,6 +49,9 @@ function percent(share) {
   return `${Math.round(share * 100)}%`;
 }
 
+const ALSO_LIKELY = 0.3; // the chance at which the less likely of rain and snow is shown for a day too
+const GLIDE = 400; // milliseconds the curves take to move to another day
+
 let forecast;
 let selected = 0;
 
@@ -119,7 +122,8 @@ function svg(tag, attributes, text) {
   return element;
 }
 
-function drawChart(chart, root) {
+function drawChart(chart, root, isNewDay) {
+  cancelAnimationFrame(chart.frame);
   const width = root.clientWidth;
   const height = root.clientHeight;
   if (!width) return;
@@ -170,6 +174,7 @@ function drawChart(chart, root) {
   if (chart.measurable && !fit.chance) {
     const middle = { x: (plot.left + plot.right) / 2, y: (plot.top + plot.bottom) / 2, "text-anchor": "middle" };
     parts.push(svg("text", { ...middle, class: "empty" }, `No members show measurable ${chart.noun}`));
+    chart.shown = null;
     root.replaceChildren(...parts);
     root.onpointermove = root.onpointerdown = root.onkeydown = root.onfocus = null;
     root.removeAttribute("tabindex");
@@ -177,21 +182,60 @@ function drawChart(chart, root) {
     return;
   }
 
-  parts.push(
-    svg("path", { d: areaPath(start, xTo), class: "area" }),
-    ...marksFor(chart).map(({ key }) => {
-      const value = chart.marks[selected][key];
-      return svg("line", { x1: x(value), x2: x(value), y1: y(curve(value)), y2: plot.bottom, class: `mark ${key}` });
-    }),
-    svg("path", { d: `M${trace(start, xTo)}`, class: "curve" })
-  );
+  // The curve is a row of points about 2 pixels apart. Only their heights and the marks'
+  // positions differ between days, because the axes stay the same.
+  const count = Math.ceil((x(xTo) - x(start)) / 2) + 1;
+  const spacing = (x(xTo) - x(start)) / (count - 1);
+  const heights = Array.from({ length: count }, (_, i) => y(curve(start + ((xTo - start) * i) / (count - 1))));
+  const area = svg("path", { class: "area" });
+  const line = svg("path", { class: "curve" });
+  const marks = marksFor(chart).map(({ key }) => svg("line", { y2: plot.bottom, class: `mark ${key}` }));
+  const place = (positions) => {
+    const top = positions
+      .slice(0, count)
+      .map((height, i) => `${(x(start) + i * spacing).toFixed(1)},${height.toFixed(1)}`)
+      .join("L");
+    line.setAttribute("d", `M${top}`);
+    area.setAttribute("d", `M${x(start)},${plot.bottom}L${top}L${x(xTo)},${plot.bottom}Z`);
+    marks.forEach((mark, i) => {
+      const at = positions[count + i];
+      const step = Math.max(0, Math.min(count - 1, (at - x(start)) / spacing));
+      const [before, after] = [positions[Math.floor(step)], positions[Math.ceil(step)]];
+      mark.setAttribute("x1", at);
+      mark.setAttribute("x2", at);
+      mark.setAttribute("y1", before + (after - before) * (step % 1));
+    });
+  };
+
+  const members = svg("g", isNewDay ? { class: "arriving" } : {});
   for (const value of values) {
     if (value < start) continue;
-    parts.push(svg("line", { x1: x(value), x2: x(value), y1: plot.bottom, y2: plot.bottom - 8, class: "member" }));
+    members.append(svg("line", { x1: x(value), x2: x(value), y1: plot.bottom, y2: plot.bottom - 8, class: "member" }));
   }
 
-  root.replaceChildren(...parts);
+  root.replaceChildren(...parts, area, ...marks, line, members);
+  const spots = marksFor(chart).map(({ key }) => x(chart.marks[selected][key]));
+  glide(chart, [...heights, ...spots], place, isNewDay);
   addReader(chart, root, { fit, plot, x, y, xFrom, xTo, start, curve, areaPath });
+}
+
+/** Place a chart's curve and marks, moving them from where they were if only the day changed. */
+function glide(chart, target, place, isNewDay) {
+  const from = chart.shown;
+  chart.shown = target;
+  place(target);
+  if (!isNewDay || from?.length !== target.length) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const started = performance.now();
+  const step = (now) => {
+    const passed = Math.max(0, Math.min(1, (now - started) / GLIDE));
+    const share = 1 - (1 - passed) ** 3; // starts fast and settles gently
+    chart.shown = target.map((end, i) => from[i] + (end - from[i]) * share);
+    place(chart.shown);
+    if (passed < 1) chart.frame = requestAnimationFrame(step);
+  };
+  chart.frame = requestAnimationFrame(step);
 }
 
 /**
@@ -467,7 +511,69 @@ function formatDate(date, options) {
   return new Date(`${date}T12:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
 }
 
-function render() {
+const ICONS = {
+  rain: [["M12 2.5c4 4.7 6.8 8.3 6.8 12a6.8 6.8 0 0 1-13.6 0c0-3.7 2.8-7.3 6.8-12z"]],
+  // One arm and its opposite, drawn three times to make six.
+  snow: [0, 60, 120].map((angle) => ["M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3", `rotate(${angle} 12 12)`]),
+};
+
+function icon(name, isUnlikely) {
+  const names = `icon ${name}${isUnlikely ? " none" : ""}`;
+  const image = svg("svg", { viewBox: "0 0 24 24", class: names, "aria-hidden": true });
+  image.append(...ICONS[name].map(([d, transform]) => svg("path", { d, ...(transform && { transform }) })));
+  return image;
+}
+
+/**
+ * Whichever of rain and snow is more likely on a day, then the other if it is reasonably
+ * likely too. If they tie, the one with more water comes first.
+ */
+function likelyTypes(i) {
+  const [rain, snow] = CHARTS.filter((chart) => chart.measurable);
+  const difference = snow.fits[i].chance - rain.fits[i].chance;
+  const water = (snow.marks[i]?.mean ?? 0) / SNOW_RATIO - (rain.marks[i]?.mean ?? 0);
+  const [first, second] = (difference || water) > 0 ? [snow, rain] : [rain, snow];
+  return second.fits[i].chance >= ALSO_LIKELY ? [first, second] : [first];
+}
+
+/** The button for a day, with the same numbers as that day's charts. */
+function buildDay(day, i) {
+  const [low, high] = CHARTS.map((chart) => describe(chart, chart.fits[i])[0]);
+  const types = likelyTypes(i).map((chart) => ({ noun: chart.noun, chance: describe(chart, chart.fits[i])[0] }));
+
+  const part = (tag, name, ...content) => {
+    const element = document.createElement(tag);
+    if (name) element.className = name;
+    element.append(...content);
+    return element;
+  };
+  const date = part("span", "date", part("span", "month", formatDate(day.date, { month: "short" }), " "));
+  date.append(formatDate(day.date, { day: "numeric" }));
+  const button = part(
+    "button",
+    "",
+    part("span", "when", formatDate(day.date, { weekday: "short" }), " ", date),
+    part("strong", "", high.replace("F", "")),
+    part("span", "low", low.replace("F", "")),
+    ...types.map(({ noun, chance }) => part("span", "wet", icon(noun, chance === "0%"), chance))
+  );
+  button.type = "button";
+  button.setAttribute(
+    "aria-label",
+    `${formatDate(day.date, { weekday: "long", month: "long", day: "numeric" })}: ` +
+      [`high ${high}`, `low ${low}`, ...types.map(({ noun, chance }) => `${chance} chance of ${noun}`)].join(", ")
+  );
+  button.addEventListener("click", () => {
+    if (i === selected) return;
+    selected = i;
+    for (const chart of CHARTS) chart.range = null;
+    render(true);
+  });
+  return button;
+}
+
+/** Show the selected day. When only the day changed, the curves move to their new shape. */
+function render(isNewDay = false) {
   const day = forecast.days[selected];
   hideTooltip();
 
@@ -482,7 +588,7 @@ function render() {
     card.querySelector(".detail").textContent = detail;
     showMarks(chart);
     showFigures(chart, chart.fits[selected]);
-    drawChart(chart, card.querySelector("svg"));
+    drawChart(chart, card.querySelector("svg"), isNewDay);
   });
 
   byId("table-day").textContent = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
@@ -535,20 +641,19 @@ function showForecast(loaded) {
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
   const { model, run, members, parts } = forecast;
 
-  const runTime = run?.toLocaleString("en-US", {
-    timeZone: TOWN.timeZone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    timeZoneName: "short",
-  });
+  // The top of the page has the short version, and the notes have the rest.
+  const runTime = (options) => run.toLocaleString("en-US", { timeZone: TOWN.timeZone, hour: "numeric", ...options });
+  const about = [];
+  if (!parts) about.push(`Model elev ${forecast.elevation.toLocaleString("en-US")} ft`);
+  else if (parts.length < MODELS[0].parts.length) about.push(`${parts.length} of ${MODELS[0].parts.length} models`);
+  if (run) about.push(`Run from ${runTime({ weekday: "short" })}`);
+  byId("run").textContent = about.join(" · ");
+  byId("run-details").textContent = run
+    ? `The ${parts ? "newest run in the blend" : "run shown"} started ` +
+      `${runTime({ weekday: "short", month: "short", day: "numeric", timeZoneName: "short" })} ` +
+      `(${run.toISOString().slice(11, 13)}Z). `
+    : "";
   const names = new Intl.ListFormat("en-GB").format((parts ?? [forecast]).map((part) => part.model));
-  byId("run").textContent =
-    (parts
-      ? `${members.length}-member blend of ${names} (adjusted to ${TOWN.elevation} ft)`
-      : `${members.length}-member ${model} ensemble (Elev ${forecast.elevation} ft, adjusted to ${TOWN.elevation} ft)`) +
-    (run ? `, ${parts ? "newest run" : "run"} started ${runTime} (${run.toISOString().slice(11, 13)}Z)` : "");
 
   byId("source").textContent = parts
     ? `The blend combines ${members.length} forecasts from ${names}. Each model runs its forecast many times with ` +
@@ -564,38 +669,27 @@ function showForecast(loaded) {
       `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
   }
 
-  byId("days").replaceChildren(
-    ...forecast.days.map((day, i) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = formatDate(day.date, { weekday: "short", month: "short", day: "numeric" });
-      button.addEventListener("click", () => {
-        if (i === selected) return;
-        selected = i;
-        for (const chart of CHARTS) chart.range = null;
-        render();
-      });
-      return button;
-    })
-  );
-
   for (const chart of CHARTS) {
     chart.range = null;
     fitChart(chart);
   }
+  byId("days").replaceChildren(...forecast.days.map(buildDay));
   render();
 }
 
 /** The parts of the page that stay the same whichever model is shown. */
 function buildPage() {
-  byId("model").append(...MODELS.map(({ name }) => new Option(name)));
+  byId("subtitle").append(` at ${TOWN.elevation} ft`);
+  byId("model").append(...MODELS.map(({ name, label }) => new Option(label ?? name)));
   byId("all-snow").textContent = ALL_SNOW;
   byId("all-rain").textContent = ALL_RAIN;
   byId("snow-ratio").textContent = SNOW_RATIO;
+  byId("also-likely").textContent = percent(ALSO_LIKELY);
 
   for (const chart of CHARTS) {
     const card = document.createElement("section");
     card.className = "card";
+    card.dataset.key = chart.key;
     const title = document.createElement("h2");
     title.textContent = chart.title;
     const headline = document.createElement("p");

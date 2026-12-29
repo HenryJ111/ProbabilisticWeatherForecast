@@ -16,6 +16,7 @@ There is no test suite.
 
 - `docs/index.html`: the page, its "How to read this" notes and the credits
 - `docs/style.css`: the layout, and the light and dark colors
+- `docs/fonts/`: the Inter font (Latin letters only) and its license, which has to stay with it
 - `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, and the blend
 - `docs/distribution.js`: the statistics (weighted smoothing, mean, median, peak)
 - `docs/app.js`: fits the curves, draws the charts, fills in the tables and the notes that depend on the model, and handles pointing, dragging and arrow keys
@@ -84,6 +85,8 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 ## Website
 
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
+- The top right has the model menu and a short line with the run time. Single models also show their terrain height there, because it explains why some are colder and snowier. The blend shows how many models loaded if any are missing. The full run time and the list of models are in "How to read this". `label` in `MODELS` is what the menu shows when it differs from the name.
+- The row of days shows each day's median high and low, and the chance of rain or snow, whichever is more likely, or both if each is at least 30% likely (`likelyTypes` in `docs/app.js`). The numbers come from the same function as the large ones on the charts.
 - The large number is the median for temperature, and the chance of a measurable amount for rain and snow. The row at the bottom of a card gives the 80% range for temperature, and the chance of at least each of the `thresholds` in `CHARTS` for rain and snow.
 - Curves are kernel density estimates (Silverman bandwidth). Rain and snow are smoothed on a cube-root scale, and the curve starts at the share of members with a measurable amount (0.01 in of rain, 0.1 in of snow).
 - Members can have weights (`usedMembers` in `docs/app.js`). With equal weights the curves are the same as without any.
@@ -91,6 +94,8 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 - For rain and snow, the mean and median count dry members as zero. Peak density is shown for temperature only: for rain it nearly always sat at 0.01 in, and for snow the peak was often too flat to mean much.
 - Chances below 0.1% are shown as zero, because only the smoothing puts them there.
 - Axes are shared across all days so that days can be compared. They are not shared between models.
+- Because the axes hold still, the curves glide to their new shape when the day changes, but not when the model does. Nothing moves for visitors who ask for less motion, which includes Windows with "Animation effects" off. To test the motion there, emulate `prefers-reduced-motion: no-preference` in DevTools.
+- Each chart has its own color: dark blue for lows, red for highs, light blue for rain and gray for snow. The mean is orange, the median purple and the peak black (white in dark mode). They are solid and were picked to stay easy to tell apart on every chart color, also for color-blind visitors. Avoid red and blue, which vanish on the temperature charts. The rain and snow colors are about the lightest that still stand out on white (3:1 contrast).
 - A mouse selects a range by dragging. On a touch screen, one finger reads values and a second finger selects the range, so one finger can still scroll the page. Test it on a real phone, or with the DevTools command `Input.dispatchTouchEvent`, where `touchEnd` lists the fingers being lifted.
 - "How to read this" starts closed, so anything a visitor must see, such as the Open-Meteo credit, has to be outside it.
 - Use ordinary `<script>` tags, not ES modules. Windows can serve `.js` as `text/plain`, which makes browsers block modules on the local server.
@@ -117,4 +122,4 @@ RRFS (3 km) is listed but returned nothing, and NBM is a single forecast without
 - **Forecast values:** recompute a model in separate code from the raw response, in Fahrenheit. Open-Meteo rounds each unit separately, so Celsius differs by up to 0.14°F.
 - **Against the source:** commit `300bc48` has scripts that read GEFS and ECMWF directly from the model files with Herbie.
 - **Statistics:** compare against Python's `statistics.kde` (needs Python 3.13+: `uv run --no-project -p 3.13 python ...`).
-- **Page:** check desktop and phone widths, light and dark mode, a day with no precipitation, and Open-Meteo being unavailable.
+- **Page:** check desktop and phone widths, light and dark mode, a day with no precipitation, and Open-Meteo being unavailable. The local server sometimes refuses a file when several browsers start at once, which leaves the page stuck on "Loading".

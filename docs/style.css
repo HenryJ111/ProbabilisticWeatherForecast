@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/inter-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light dark;
   --page: #f9f9f9;
@@ -7,10 +14,15 @@
   --grid: #e7e7e7;
   --axis: #c2c2c2;
   --border: rgba(11, 11, 11, 0.1);
-  --curve: #257de0;
-  --mean: #4cc35b;
-  --median: #00560c;
-  --peak: #ee4243;
+  --hover: rgba(11, 11, 11, 0.04);
+  --focus: #257de0;
+  --low: #1b459c;
+  --high: #d93838;
+  --rain: #2f97dc;
+  --snow: #8b949e;
+  --mean: #e87500;
+  --median: #8e2fb8;
+  --peak: #000000;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,10 +34,15 @@
     --grid: #303030;
     --axis: #474747;
     --border: rgba(255, 255, 255, 0.1);
-    --curve: #338ced;
-    --mean: #a3eba8;
-    --median: #188a2b;
-    --peak: #ff7070;
+    --hover: rgba(255, 255, 255, 0.06);
+    --focus: #338ced;
+    --low: #4a78e8;
+    --high: #f0605c;
+    --rain: #7cc8f7;
+    --snow: #c8ced6;
+    --mean: #ff9a3c;
+    --median: #c98bf5;
+    --peak: #ffffff;
   }
 }
 
@@ -37,7 +54,7 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 main {
@@ -49,6 +66,8 @@ main {
 h1 {
   margin: 0;
   font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
   line-height: 1.2;
 }
 
@@ -61,72 +80,155 @@ h2 {
 header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
   justify-content: space-between;
-  gap: 16px 24px;
+  gap: 12px 24px;
   margin-bottom: 24px;
 }
 
+#subtitle,
 #run {
   margin: 4px 0 0;
   color: var(--text-secondary);
+  font-size: 14px;
 }
 
-header label {
-  color: var(--text-secondary);
-  font-size: 14px;
+#source-info {
+  text-align: right;
+}
+
+/* The menu looks like plain text with an arrow, which the page draws itself. */
+#picker {
+  display: inline-block;
+  position: relative;
 }
 
 /* Phones zoom in on menus with text smaller than 16px. */
 #model {
-  margin-left: 4px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 7px 24px 7px 0;
+  border: 0;
+  border-radius: 6px;
+  appearance: none;
+  background: none;
   color: var(--text);
   font: inherit;
   font-size: 16px;
+  font-weight: 500;
+  text-align-last: right;
   cursor: pointer;
+  field-sizing: content;
 }
 
-#model:hover {
-  border-color: var(--text-secondary);
+#model option {
+  background: var(--surface);
+  text-align: left;
 }
 
-/* Day picker */
+#picker svg {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#picker:hover svg {
+  stroke: var(--text);
+}
+
+/* The week: each day is a button with its high, low and chance of rain or snow. */
 
 #days {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
   margin-bottom: 16px;
 }
 
 #days button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
 #days button:hover {
-  border-color: var(--text-secondary);
+  background: var(--hover);
 }
 
 #days button[aria-pressed="true"] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--page);
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+#days button[aria-pressed="true"] .when {
+  color: var(--text);
   font-weight: 600;
 }
 
+#days strong {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+#days .low {
+  font-size: 15px;
+}
+
+#days .wet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+#days .wet + .wet {
+  margin-top: 2px;
+}
+
+.icon {
+  width: 15px;
+  height: 15px;
+}
+
+.icon.rain {
+  fill: var(--rain);
+}
+
+.icon.snow {
+  fill: none;
+  stroke: var(--snow);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.none {
+  opacity: 0.35;
+}
+
 :focus-visible {
-  outline: 2px solid var(--curve);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -153,10 +255,27 @@ header label {
   background: var(--surface);
 }
 
+.card[data-key="low_f"] {
+  --curve: var(--low);
+}
+
+.card[data-key="high_f"] {
+  --curve: var(--high);
+}
+
+.card[data-key="rain_in"] {
+  --curve: var(--rain);
+}
+
+.card[data-key="snow_in"] {
+  --curve: var(--snow);
+}
+
 .headline {
   margin: 4px 0 0;
   font-size: 40px;
   font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.2;
 }
 
@@ -238,11 +357,11 @@ header label {
 .area,
 .shaded {
   fill: var(--curve);
-  opacity: 0.1;
+  opacity: 0.16;
 }
 
 .shaded {
-  opacity: 0.25;
+  opacity: 0.3;
 }
 
 .curve {
@@ -255,7 +374,6 @@ header label {
 
 .mark {
   stroke-width: 2;
-  opacity: 0.75;
 }
 
 .mark.mean {
@@ -289,7 +407,6 @@ header label {
   height: 14px;
   margin-right: 6px;
   border-left: 2px solid;
-  opacity: 0.75;
   vertical-align: -2px;
 }
 
@@ -309,6 +426,19 @@ header label {
   stroke: var(--text-secondary);
   stroke-width: 1.5;
   opacity: 0.6;
+}
+
+/* Fades in while the curves glide to another day. */
+@media (prefers-reduced-motion: no-preference) {
+  .arriving {
+    animation: arrive 0.4s;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 
 .crosshair {
@@ -409,10 +539,64 @@ tbody th {
   font-weight: 600;
 }
 
+@media (max-width: 640px) {
+  #source-info {
+    text-align: left;
+  }
+
+  #model {
+    text-align-last: left;
+  }
+
+  #days {
+    gap: 2px;
+  }
+
+  #days button {
+    padding: 10px 0;
+    font-size: 12px;
+  }
+
+  #days strong {
+    font-size: 18px;
+  }
+
+  #days .low {
+    font-size: 14px;
+  }
+
+  #days .date {
+    display: block;
+    text-align: center;
+  }
+
+  #days .month {
+    display: none;
+  }
+
+  #days .wet {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
 /* Keeps eight columns from running together on phones. */
 @media (max-width: 420px) {
   h1 {
-    font-size: 24px;
+    font-size: 28px;
+  }
+
+  .card {
+    padding: 20px 16px;
+  }
+
+  .card text.empty {
+    font-size: 12px;
+  }
+
+  .figures,
+  #days .wet {
+    letter-spacing: -0.03em;
   }
 
   .figures {

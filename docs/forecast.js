@@ -9,6 +9,7 @@
 const MODELS = [
   {
     name: "Blend",
+    label: "Model Blend Forecast", // shown in the menu instead of the name
     // `temperature` and `water` (rain and snow) are each model's share of the blend.
     // `low_f` and `high_f` cancel its usual error at Hood River's airport. AGENTS.md says
     // how they were chosen.
