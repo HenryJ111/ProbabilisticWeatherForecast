@@ -1,81 +1,54 @@
 # Project guide
 
-A static website showing probability distributions of daily high, low, rainfall and snowfall for Hood River, OR, from weather model ensembles. A Python script extracts the data with [Herbie](https://herbie.readthedocs.io/); the site is plain HTML, CSS and JavaScript with no build step.
+A static website showing probability distributions of daily high, low, rainfall and snowfall for Hood River, OR, from weather model ensembles. The page fetches the forecasts from [Open-Meteo](https://open-meteo.com/en/docs/ensemble-api) in the visitor's browser. It is plain HTML, CSS and JavaScript with no build step.
 
-**Plan:** host on GitHub Pages from `docs/`, refresh every ~6 hours with GitHub Actions, and add more models. GEFS and ECMWF are in place so far.
+It is hosted on GitHub Pages from `docs/`. Nothing needs to run on a schedule, because every visit loads the latest forecasts.
 
 ## Commands
 
 ```
-uv run scripts/fetch_gefs.py             # latest complete run, 7 days
-uv run scripts/fetch_ecmwf.py            # the same for ECMWF
-uv run scripts/fetch_gefs.py --days 1    # quick test; add --output to keep the site's data
 uv run python -m http.server 8000 --directory docs
 ```
 
-`uv` manages Python 3.12 and the packages. There is no test suite.
+There is no test suite.
 
 ## Files
 
-- `scripts/fetch_gefs.py`, `scripts/fetch_ecmwf.py`: download one model each and write `docs/data/<model>.json`
-- `scripts/common.py`: what every model must share (location, forecast day, snow ratio, output format)
-- `docs/data/<model>.json`: one value per member, per day, per variable. The site reads one file like this per model.
+- `docs/forecast.js`: the model list, the Open-Meteo request, and the elevation and snow adjustments
 - `docs/distribution.js`: the statistics (smoothing, mean, median, peak)
-- `docs/app.js`: loads the chosen model, fits the curves, draws the charts, handles hover and drag
+- `docs/app.js`: fits the curves, draws the charts, handles hover and drag
 
-## GEFS extraction
+## Open-Meteo
 
-**Members:** 31. Herbie's `member=0` is the control run (`c00`) and 1-30 are the perturbed runs (`p01`-`p30`).
+**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 10,000 calls a day per visitor's IP address. Several requests at once can be refused; 3 at a time worked. There is no uptime guarantee.
 
-**Product:** `atmos.25` (0.25°), 3-hourly out to 240 h. `atmos.5` reaches 384 h, but its nearest grid point is 23 km from town instead of 5 km.
+**Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
-**Variables:** `TMAX` and `TMIN` at 2 m, `APCP` and `CSNOW` at the surface. eccodes names them `tmax`, `tmin`, `tp` and `csnow`.
+**Members:** a variable has one list per member. The plain name (`precipitation`) is the first and `precipitation_member01` onward are the rest. The first is the control run for GEFS and ECMWF. ICON has no control run.
 
-**Time windows:** these fields cover a window, not an instant. At multiples of 6 h the window is the past 6 hours. At the hours between (f003, f009) it is only the past 3, so use multiples of 6 only.
+**Hourly values:** all hourly numbers are interpolated from the model's own steps. `temperature_2m_max` and `_min` are the true extremes for ECMWF. For GEFS they equal the 3-hourly temperatures, which made highs up to 1°F lower than GEFS's own maximums.
 
-**Forecast day:** 06Z to 06Z (10 PM to 10 PM PST), the closest match to a local day that 6-hour windows allow. High is the max of four `TMAX` windows, low is the min of four `TMIN` windows, and precipitation is the sum.
+**Days:** midnight to midnight in Hood River. An hour's amounts are for the hour ending then, so a day is entries 1 to 24. Every day has 24 entries, even when the clocks change.
 
-**Rain and snow:** `CSNOW` is the fraction of the window with snow. Snow is `APCP * CSNOW` at a 10:1 ratio; rain is the rest, so it includes freezing rain and sleet.
+**Units:** `snowfall` counts 1 mm of water as 0.7 cm of snow. The page undoes that and uses 10:1. ECMWF amounts can be slightly negative from rounding.
 
-**Timing:** the last file needed for 7 days appeared on AWS 5.0-5.2 h after the run time (5 members sampled from each of 8 runs, Dec 2026). The script picks the newest run in which all 31 members have reached the last lead time.
+**Run times:** these come from `/data/<name>/static/meta.json`, where ICON has a different name (`updates` in `MODELS`). The page still works if that request fails.
 
-**Size:** a GRIB subset is still a global field, about 1.75 MB per member per lead time. Seven days is 868 files and 1.5 GB, which took 196 s on a home connection. Files are deleted once the one grid point is read.
+**Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before.
 
-## ECMWF extraction
+## Elevation adjustment
 
-**Members:** 50, all perturbed (1-50). The ensemble files have no control run.
+Town is at 160 ft. The page asks for uncorrected data (`elevation=nan`) and makes its own adjustment, because Open-Meteo's has three problems here:
 
-**Product:** Herbie's `ifs` model, `enfo` product, `resolution="0p25"`. Always pass the resolution: since October 2026 Herbie defaults to `0p1`, which is over four times the download, arrives 2 hours later and only lowers the terrain from 1,319 to 1,114 ft.
+- It assumes GEFS's terrain is 409 m. GEFS's own files say 607 m (1,991 ft), so temperatures come out about 2°F too cold. `terrain` in `MODELS` fixes this.
+- It turns all snow to rain once the corrected temperature is above 32°F. One day's chance of measurable snow fell from 97% to 6%.
+- It places these coordinates at 123 m (403 ft) unless told otherwise.
 
-**Runs:** 00Z and 12Z only. The 06Z and 18Z runs stop at 144 h, too short for 7 days.
+**Temperature:** warmed by 6.5°C per km of height difference: 6.5°F for GEFS, 4.1°F for ECMWF (1,322 ft) and 6.0°F for ICON (1,831 ft).
 
-**Highs and lows:** `mx2t3` and `mn2t3` cover the past 3 hours, up to f144. From f150 they are replaced by `mx2t6` and `mn2t6`, which cover the past 6. Stored in steps of 0.45°F.
+**Snow:** what the model has as snow stays all snow at 32°F or colder, becomes all rain at 36°F or warmer, and is a mix in between. The midpoint is close to the average 50% point of 1.0°C in [Jennings et al. 2018](https://doi.org/10.1038/s41467-018-03629-7). The straight line between 32 and 36 is our own simplification. Precipitation the model has as rain is never turned to snow.
 
-**Rain and snow:** `tp` and `sf` are totals since the start of the run, in meters, so a day is the difference between its two ends. Snow is `sf` at 10:1 and rain is `tp - sf`. `tp` is stored in steps of 0.002 to 0.02 in, coarser later in the run, so the script counts rain as none when rounding alone could explain it.
-
-**Not quite like GEFS:** `sf` lets rain and snow mix within a window, while GEFS's `CSNOW` is nearly always 0 or 1. ECMWF therefore shows a chance of a little rain on more days.
-
-**Timing:** the files for 7 days appeared 7.7 h after the run time (4 runs, Dec 2026).
-
-**Download:** one file per lead time holds every member. Herbie downloads its messages one at a time (100 took 35 s), so the script uses Herbie only for the index and fetches the byte ranges itself in parallel. Seven days is about 5,700 messages and 1.9 GB, which took 206 s on a home connection.
-
-**Credit:** the data is CC BY 4.0. Keep the ECMWF credit in the page notes.
-
-## Pitfalls
-
-- **Partial files:** if a connection drops, Herbie leaves an incomplete file and returns it as complete on the next attempt. Always retry with `overwrite=True`.
-- **Too many connections:** 48 at once caused resets. The script uses 20 (4 processes with 5 threads each).
-- **Never publish a partial ensemble:** each file must contain all four variables with the expected member number and time window. Otherwise the script fails and leaves the old JSON in place.
-- **No timeouts:** Herbie's file checks and index downloads have none, so a dead connection could hang. Set `timeout-minutes` on any GitHub Actions job.
-- **Threads:** eccodes crashes if several threads decode at once. Download in threads, but decode in one thread per process.
-- **Rate limits:** the AWS copy of ECMWF sometimes answers "SlowDown". The script tries Google first and retries.
-- **Herbie's index copies:** reading an inventory saves the index under `~/data` unless `save_dir` is set.
-- **Windows console:** Herbie prints emoji on import, which crashes without UTF-8 output. `common.py` sets the encoding, so import it first.
-- **Harmless noise:** "could not check the GRIB file at source 'aws' (ConnectionError...)" means Herbie is moving on to the next source.
-
-## Known bias
-
-Both models' nearest grid point (45.75, -121.50) is 5 km from town, but the terrain there is 1,991 ft in GEFS and 1,319 ft in ECMWF, and town is about 160 ft. The 670 ft gap is probably part of why GEFS reads colder and snowier than ECMWF. Temperatures usually read too cold and snowfall too high. **No correction is applied**. The page shows the elevation at the top and explains it in the notes, so update both if one is added.
+**Not checked against observations.** The fixed rate is wrong when cold air is trapped in the Gorge, which is often when it snows. Then the page reads too warm and shows too little snow.
 
 ## Website
 
@@ -90,13 +63,25 @@ Both models' nearest grid point (45.75, -121.50) is 5 km from town, but the terr
 
 ### Adding a model
 
-1. Write a script that saves its data with `save_forecast` from `scripts/common.py`. The number of members and days can differ.
-2. Add its name and file to `MODELS` at the top of `docs/app.js`. The menu fills itself from that list.
-3. Use the shared 06Z to 06Z forecast day, so that models can be compared and the page's note about days stays true.
-4. Check that the notes in `docs/index.html` and `docs/app.js` are true for it, and credit the source.
+1. Add it to `MODELS` at the top of `docs/forecast.js`. The menu fills itself from that list.
+2. Compare Open-Meteo's height for it (`elevation` in the response) with the model's own terrain, and set `terrain` if they differ.
+3. Check that the notes in `docs/index.html` and `docs/app.js` are true for it, and credit the source.
+
+These also returned members for Hood River in December 2026:
+
+| Model | `id` | Members | Check first |
+|---|---|---|---|
+| GEM (Canada) | `gem_global` | 21 | Open-Meteo says 721 m, its own files about 820 m |
+| UK Met Office | `ukmo_global_ensemble_20km` | 18 | Share-alike license (CC BY-SA) |
+| ECMWF AI | `ecmwf_aifs025_ensemble` | 51 | 6-hourly |
+| NOAA AI | `ncep_aigefs025` | 31 | 6-hourly; probably the same terrain error as GEFS |
+| Google | `google_weathernext2_ensemble` | 64 | 6-hourly |
+
+6-hourly temperatures miss the warmest part of the day: thinning ECMWF to 6-hourly lowered highs by 2°F on average. RRFS (3 km) is listed but returned nothing, and NBM is a single forecast without percentiles.
 
 ## Checking changes
 
-- **Extraction:** compare a member or two against Herbie's own `xarray()` output, using separate code.
+- **Forecast values:** recompute a model in separate code from the raw response, in Fahrenheit. Open-Meteo rounds each unit separately, so Celsius differs by up to 0.14°F.
+- **Against the source:** commit `300bc48` has scripts that read GEFS and ECMWF directly from the model files with Herbie.
 - **Statistics:** compare against Python's `statistics.kde` (needs Python 3.13+: `uv run --no-project -p 3.13 python ...`).
-- **Page:** check desktop and phone widths, light and dark mode, and a day with no precipitation.
+- **Page:** check desktop and phone widths, light and dark mode, a day with no precipitation, and Open-Meteo being unavailable.

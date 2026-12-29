@@ -431,6 +431,13 @@ tbody th {
   color: var(--text);
 }
 
+#credit {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+#credit a,
 #notes a {
   color: inherit;
 }

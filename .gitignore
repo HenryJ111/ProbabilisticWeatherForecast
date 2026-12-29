@@ -2,8 +2,3 @@
 .venv/
 __pycache__/
 *.pyc
-
-# Downloaded GRIB files
-.cache/
-*.grib2
-*.idx

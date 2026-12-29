@@ -1,11 +1,5 @@
 "use strict";
 
-// The choices in the model menu, first one shown first. Every file has the same layout.
-const MODELS = [
-  { name: "GEFS", file: "data/gefs.json" },
-  { name: "ECMWF", file: "data/ecmwf.json" },
-];
-
 // `side` is the direction people ask about: highs "or warmer", lows "or colder".
 // `measurable` is the smallest amount, in inches, that counts as rain or snow.
 // `digits` is the decimal places shown, and so also the finest step when pointing or
@@ -480,7 +474,7 @@ function render() {
       const row = document.createElement("tr");
       const name = document.createElement("th");
       name.scope = "row";
-      name.textContent = member === 0 ? "Control" : member;
+      name.textContent = member;
       row.append(name);
       const cells = [
         day.low_f[i].toFixed(1),
@@ -499,10 +493,10 @@ function showForecast(loaded) {
   const date = forecast?.days[selected].date;
   forecast = loaded;
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
-  const { location, grid_point: grid, members, snow_ratio: snowRatio } = forecast;
+  const { model, run, elevation, warming, members } = forecast;
 
-  const runTime = new Date(forecast.run).toLocaleString("en-US", {
-    timeZone: "America/Los_Angeles",
+  const runTime = run?.toLocaleString("en-US", {
+    timeZone: TOWN.timeZone,
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -510,18 +504,16 @@ function showForecast(loaded) {
     timeZoneName: "short",
   });
   byId("run").textContent =
-    `${members.length}-member ${forecast.model} ensemble (Elev ${grid.elevation_ft} ft), ` +
-    `run started ${runTime} (${forecast.run.slice(11, 13)}Z)`;
+    `${members.length}-member ${model} ensemble (Elev ${elevation} ft, adjusted to ${TOWN.elevation} ft)` +
+    (run ? `, run started ${runTime} (${run.toISOString().slice(11, 13)}Z)` : "");
 
-  byId("model-name").textContent = forecast.model;
+  byId("model-name").textContent = model;
   byId("member-count").textContent = members.length;
-  byId("snow-ratio").textContent = snowRatio;
   byId("terrain").textContent =
-    `The elevation at the top is the height of the model’s smoothed terrain at its grid point nearest town ` +
-    `(${grid.lat.toFixed(2)}, ${grid.lon.toFixed(2)}). Town is near ${location.elevation_ft} ft, so expect ` +
-    `temperatures to usually read too cold and snowfall too high. Each model smooths the terrain differently, and ` +
-    `a higher one usually reads colder and snowier, so part of the gap between two models can come from elevation ` +
-    `alone. No correction is applied yet.`;
+    `${model}’s smoothed terrain puts town at ${elevation.toLocaleString("en-US")} ft, but it’s near ` +
+    `${TOWN.elevation} ft. To make up for that, ${warming.toFixed(1)}°F is added to every temperature, the ` +
+    `average difference for that height. The real difference varies. When cold air is trapped in the Gorge, town ` +
+    `can be much colder and snowier than this shows.`;
 
   byId("days").replaceChildren(
     ...forecast.days.map((day, i) => {
@@ -548,6 +540,9 @@ function showForecast(loaded) {
 /** The parts of the page that stay the same whichever model is shown. */
 function buildPage() {
   byId("model").append(...MODELS.map(({ name }) => new Option(name)));
+  byId("all-snow").textContent = ALL_SNOW;
+  byId("all-rain").textContent = ALL_RAIN;
+  byId("snow-ratio").textContent = SNOW_RATIO;
 
   for (const chart of CHARTS) {
     const card = document.createElement("section");
@@ -591,9 +586,7 @@ async function loadModel() {
 
   let loaded = null;
   try {
-    const response = await fetch(model.file, { cache: "no-cache" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    loaded = await response.json();
+    loaded = await fetchForecast(model);
   } catch (error) {
     console.error(error);
   }
