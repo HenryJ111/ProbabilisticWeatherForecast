@@ -5,8 +5,8 @@ const DATA_URL = "data/gefs.json";
 // `side` is the direction people ask about: highs "or warmer", lows "or colder".
 // `measurable` is the smallest amount, in inches, that counts as rain or snow.
 const CHARTS = [
-  { key: "high_f", title: "High temperature", side: "warmer", steps: [1, 2, 5, 10, 20] },
-  { key: "low_f", title: "Low temperature", side: "colder", steps: [1, 2, 5, 10, 20] },
+  { key: "high_f", title: "High temperature", side: "warmer", digits: 1, steps: [1, 2, 5, 10, 20] },
+  { key: "low_f", title: "Low temperature", side: "colder", digits: 1, steps: [1, 2, 5, 10, 20] },
   {
     key: "rain_in",
     title: "Rainfall",
@@ -29,6 +29,15 @@ const CHARTS = [
   },
 ];
 
+// The vertical lines on the charts, in drawing order. Rain and snow have no peak line:
+// small amounts are nearly always the most concentrated, so it would say very little.
+const MARKS = [
+  { key: "mean", name: "Mean" },
+  { key: "median", name: "Median" },
+  { key: "peak", name: "Peak density", temperatureOnly: true },
+];
+const marksFor = (chart) => MARKS.filter((mark) => !(chart.measurable && mark.temperatureOnly));
+
 const byId = (id) => document.getElementById(id);
 
 function percent(share) {
@@ -49,6 +58,10 @@ function fitChart(chart) {
 
   if (chart.measurable) {
     chart.fits = days.map((values) => fitAmount(values, chart.measurable));
+    chart.marks = chart.fits.map((fit) => {
+      if (!fit.chance) return null;
+      return { mean: meanOf(fit, 0, highest * 3), median: valueAtChance(fit, 0.5, 0, highest * 3) };
+    });
     chart.from = 0;
     chart.to = Math.max(
       chart.minimumRange,
@@ -59,6 +72,11 @@ function fitChart(chart) {
 
   const lowest = Math.min(...days.flat());
   chart.fits = days.map(fitTemperature);
+  chart.marks = chart.fits.map((fit) => ({
+    mean: meanOf(fit, lowest - 20, highest + 20),
+    median: valueAtChance(fit, 0.5, lowest, highest),
+    peak: peakOf(fit, lowest, highest),
+  }));
   chart.from = Math.min(...chart.fits.map((fit) => valueAtChance(fit, 0.998, lowest - 20, highest)));
   chart.to = Math.max(...chart.fits.map((fit) => valueAtChance(fit, 0.002, lowest, highest + 20)));
 
@@ -74,6 +92,14 @@ function readOut(chart, fit, x) {
   }
   const share = chart.side === "warmer" ? fit.above(x) : 1 - fit.above(x);
   return [percent(share), `chance of ${x}°F or ${chart.side}`];
+}
+
+/** The chance of landing inside the selected range, and the words that go with it. */
+function readRange(chart, fit) {
+  const [from, to] = chart.range;
+  const chance = percent(fit.above(from) - fit.above(to));
+  if (chart.measurable) return [chance, `chance of ${Number(from.toFixed(2))} to ${Number(to.toFixed(2))} in`];
+  return [chance, `chance of ${from}° to ${to}°F`];
 }
 
 // ---------- Drawing ----------
@@ -138,11 +164,16 @@ function drawChart(chart, root) {
     root.replaceChildren(...parts);
     root.onpointermove = root.onpointerdown = root.onkeydown = root.onfocus = null;
     root.removeAttribute("tabindex");
+    showRange(chart, fit);
     return;
   }
 
   parts.push(
     svg("path", { d: areaPath(start, xTo), class: "area" }),
+    ...marksFor(chart).map(({ key }) => {
+      const value = chart.marks[selected][key];
+      return svg("line", { x1: x(value), x2: x(value), y1: y(curve(value)), y2: plot.bottom, class: `mark ${key}` });
+    }),
     svg("path", { d: `M${trace(start, xTo)}`, class: "curve" })
   );
   for (const value of values) {
@@ -150,38 +181,64 @@ function drawChart(chart, root) {
     parts.push(svg("line", { x1: x(value), x2: x(value), y1: plot.bottom, y2: plot.bottom - 8, class: "member" }));
   }
 
-  // Pointing at the chart, or using the arrow keys, reads the chance at that value.
-  const shaded = svg("path", { class: "shaded" });
-  const crosshair = svg("line", { y1: plot.top, y2: plot.bottom, class: "crosshair" });
-  const dot = svg("circle", { r: 5, class: "dot" });
-  const reader = svg("g", { visibility: "hidden" });
-  reader.append(shaded, crosshair, dot);
-  parts.push(reader);
   root.replaceChildren(...parts);
+  addReader(chart, root, { fit, plot, x, y, xFrom, xTo, start, curve, areaPath });
+}
+
+/**
+ * Reads chances off a chart. Pointing at it, or using the arrow keys, gives the chance
+ * at one value. Dragging, or holding Shift with the arrow keys, gives the chance of a
+ * range, which stays selected until it is cleared, even when the day changes.
+ */
+function addReader(chart, root, view) {
+  const { fit, plot, x, y, xFrom, xTo, start, curve, areaPath } = view;
+  const selection = svg("g", {});
+  const hover = svg("g", {});
+  root.append(selection, hover);
 
   const snap = chart.snap ?? 1;
   const limit = (value) => Math.max(start, Math.min(xTo, value));
-  let position = limit(Math.round((chart.measurable ? xTo / 4 : valueAtChance(fit, 0.5, xFrom, xTo)) / snap) * snap);
+  const middle = chart.measurable ? xTo / 4 : valueAtChance(fit, 0.5, xFrom, xTo);
+  let position = limit(Math.round(middle / snap) * snap);
 
-  const show = () => {
-    const [chance, detail] = readOut(chart, fit, position);
-    const at = { x: x(position), y: y(curve(position)) };
-    // Under a density curve, the chance is the area to one side of the value.
-    if (chart.side) {
-      const ends = chart.side === "warmer" ? [position, xTo] : [xFrom, position];
-      shaded.setAttribute("d", areaPath(...ends));
-    }
-    crosshair.setAttribute("x1", at.x);
-    crosshair.setAttribute("x2", at.x);
-    dot.setAttribute("cx", at.x);
-    dot.setAttribute("cy", at.y);
-    reader.setAttribute("visibility", "visible");
+  const marker = (value) => [
+    svg("line", { x1: x(value), x2: x(value), y1: plot.top, y2: plot.bottom, class: "crosshair" }),
+    svg("circle", { cx: x(value), cy: y(curve(value)), r: 5, class: "dot" }),
+  ];
+  const announce = (words) => {
     root.setAttribute("aria-valuenow", position);
-    root.setAttribute("aria-valuetext", `${chance} ${detail}`);
-    showTooltip(root, at, chance, detail);
+    root.setAttribute("aria-valuetext", words.join(" "));
+    showTooltip(root, { x: x(position), y: y(curve(position)) }, ...words);
+  };
+
+  const drawRange = () => {
+    showRange(chart, fit);
+    if (!chart.range) return selection.replaceChildren();
+    const [from, to] = chart.range.map(limit);
+    // Under a density curve the chance is the shaded area. On an "at least" curve it is
+    // the drop between the two ends, so a plain band is shaded instead.
+    const band = `M${x(from)},${plot.top}H${x(to)}V${plot.bottom}H${x(from)}Z`;
+    const shape = svg("path", { d: chart.measurable ? band : areaPath(from, to), class: "shaded" });
+    selection.replaceChildren(shape, ...marker(from), ...marker(to));
+  };
+  const showPoint = () => {
+    const parts = marker(position);
+    if (chart.side && !chart.range) {
+      const ends = chart.side === "warmer" ? [position, xTo] : [xFrom, position];
+      parts.unshift(svg("path", { d: areaPath(...ends), class: "shaded" }));
+    }
+    hover.replaceChildren(...parts);
+    announce(readOut(chart, fit, position));
+  };
+  const selectFrom = (anchor) => {
+    chart.range = anchor === position ? null : [Math.min(anchor, position), Math.max(anchor, position)];
+    drawRange();
+    hover.replaceChildren();
+    if (chart.range) announce(readRange(chart, fit));
+    else showPoint();
   };
   const hide = () => {
-    reader.setAttribute("visibility", "hidden");
+    hover.replaceChildren();
     hideTooltip();
   };
 
@@ -190,23 +247,97 @@ function drawChart(chart, root) {
   root.setAttribute("aria-valuemax", xTo);
   root.setAttribute("aria-valuenow", position);
   root.setAttribute("aria-valuetext", readOut(chart, fit, position).join(" "));
+  drawRange();
 
-  root.onpointermove = root.onpointerdown = (event) => {
+  let press = null;
+  const follow = (event) => {
     const across = (event.clientX - root.getBoundingClientRect().left - plot.left) / (plot.right - plot.left);
     position = limit(Math.round((xFrom + across * (xTo - xFrom)) / snap) * snap);
-    show();
+  };
+  root.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    follow(event);
+    press = { anchor: position, clientX: event.clientX, earlier: chart.range, dragging: false };
+    root.setPointerCapture(event.pointerId);
+    showPoint();
+  };
+  root.onpointermove = (event) => {
+    follow(event);
+    // A few pixels of movement separate a drag from an unsteady click.
+    if (press && Math.abs(event.clientX - press.clientX) > 4) press.dragging = true;
+    if (press?.dragging) selectFrom(press.anchor);
+    else showPoint();
+  };
+  root.onpointerup = () => {
+    if (!press) return;
+    if (press.dragging) {
+      hide();
+    } else {
+      chart.range = null;
+      drawRange();
+    }
+    press = null;
+  };
+  // The browser cancels the press when a touch turns out to be a page scroll.
+  root.onpointercancel = () => {
+    if (press) chart.range = press.earlier;
+    press = null;
+    drawRange();
+    hide();
   };
   root.onpointerleave = root.onblur = hide;
+
+  let keyAnchor = null;
   root.onfocus = () => {
-    if (root.matches(":focus-visible")) show();
+    if (root.matches(":focus-visible")) showPoint();
   };
   root.onkeydown = (event) => {
+    if (event.key === "Escape") {
+      keyAnchor = null;
+      chart.range = null;
+      drawRange();
+      return;
+    }
     const direction = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (!direction) return;
     event.preventDefault();
+    keyAnchor = event.shiftKey ? (keyAnchor ?? position) : null;
     position = limit((Math.round(position / snap) + direction) * snap);
-    show();
+    if (keyAnchor === null) showPoint();
+    else selectFrom(keyAnchor);
   };
+}
+
+/** The legend for the vertical lines, with their values. */
+function showMarks(chart) {
+  const marks = chart.marks[selected];
+  const unit = chart.measurable ? " in" : "°F";
+  chart.legend.replaceChildren(
+    ...marksFor(chart).map(({ key, name }) => {
+      const item = document.createElement("span");
+      const line = document.createElement("i");
+      line.className = key;
+      const value = document.createElement("strong");
+      value.textContent = marks ? `${marks[key].toFixed(chart.digits)}${unit}` : "none";
+      item.append(line, `${name} `, value);
+      return item;
+    })
+  );
+}
+
+/** The line under each chart: the selected range, or how to select one. */
+function showRange(chart, fit) {
+  const [text, button] = chart.rangeLine.children;
+  button.hidden = !chart.range;
+  if (!chart.range) {
+    const isEmpty = chart.measurable && !fit.chance;
+    text.textContent = isEmpty ? "" : "Drag to get the chance of a range.";
+    return;
+  }
+  const [chance, detail] = readRange(chart, fit);
+  const strong = document.createElement("strong");
+  strong.textContent = chance;
+  text.replaceChildren(strong, ` ${detail}`);
 }
 
 function showTooltip(root, at, value, detail) {
@@ -232,7 +363,7 @@ function describe(chart, fit) {
   const { from, to } = chart;
   if (!chart.measurable) {
     const [low, middle, high] = [0.9, 0.5, 0.1].map((c) => Math.round(valueAtChance(fit, c, from, to)));
-    return [`${middle}°F`, `Middle of the range. 80% chance of ${low}° to ${high}°F.`];
+    return [`${middle}°F`, `Median. 80% chance of ${low}° to ${high}°F.`];
   }
   const amounts = [0.5, 0.1]
     .filter((chance) => fit.chance > chance)
@@ -258,6 +389,7 @@ function render() {
     const [headline, detail] = describe(chart, chart.fits[selected]);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
+    showMarks(chart);
     drawChart(chart, card.querySelector("svg"));
   });
 
@@ -327,8 +459,23 @@ function buildPage() {
     const caption = document.createElement("p");
     caption.className = "caption";
     caption.textContent = chart.measurable ? "Chance of at least this many inches" : "Chance per degree";
-    const label = `${chart.title} distribution. Use the arrow keys to read the chance at each value.`;
-    card.append(title, headline, detail, caption, svg("svg", { role: "slider", "aria-label": label }));
+    const label =
+      `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
+      `and hold Shift to select a range.`;
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = "Clear";
+    clear.addEventListener("click", () => {
+      chart.range = null;
+      render();
+    });
+    chart.rangeLine = document.createElement("div");
+    chart.rangeLine.className = "range";
+    chart.rangeLine.append(document.createElement("span"), clear);
+    chart.legend = document.createElement("div");
+    chart.legend.className = "legend";
+    const plot = svg("svg", { role: "slider", "aria-label": label });
+    card.append(title, headline, detail, caption, plot, chart.legend, chart.rangeLine);
     byId("charts").append(card);
   }
 

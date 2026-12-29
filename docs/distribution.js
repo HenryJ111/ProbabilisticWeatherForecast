@@ -64,6 +64,31 @@ function fitAmount(values, measurable) {
   };
 }
 
+/** Mean of a distribution lying between low and high. */
+function meanOf(distribution, low, high) {
+  const steps = 2000;
+  const size = (high - low) / steps;
+  let average = low;
+  for (let i = 0; i < steps; i++) average += distribution.above(low + (i + 0.5) * size) * size;
+  return average;
+}
+
+/** The value between low and high where a density curve is highest. */
+function peakOf(distribution, low, high) {
+  const steps = 2000;
+  let peak = low;
+  let highestDensity = 0;
+  for (let i = 0; i <= steps; i++) {
+    const x = low + ((high - low) * i) / steps;
+    const density = distribution.density(x);
+    if (density > highestDensity) {
+      highestDensity = density;
+      peak = x;
+    }
+  }
+  return peak;
+}
+
 /** The value that has the given chance of being exceeded. */
 function valueAtChance(distribution, chance, low, high) {
   for (let i = 0; i < 50; i++) {

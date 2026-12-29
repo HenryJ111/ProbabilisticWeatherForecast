@@ -8,6 +8,9 @@
   --axis: #c2c2c2;
   --border: rgba(11, 11, 11, 0.1);
   --curve: #257de0;
+  --mean: #4cc35b;
+  --median: #00560c;
+  --peak: #ee4243;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +23,9 @@
     --axis: #474747;
     --border: rgba(255, 255, 255, 0.1);
     --curve: #338ced;
+    --mean: #a3eba8;
+    --median: #188a2b;
+    --peak: #ff7070;
   }
 }
 
@@ -137,7 +143,45 @@ h2 {
   width: 100%;
   height: 210px;
   border-radius: 4px;
+  cursor: crosshair;
   touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Browsers outline a clicked chart by default. Only keyboard users need that. */
+.card svg:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* The line under a chart that reports the selected range. */
+.range {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.range strong {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.range button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.range button[hidden] {
+  display: none;
 }
 
 .card text {
@@ -174,6 +218,58 @@ h2 {
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+.mark {
+  stroke-width: 2;
+  opacity: 0.75;
+}
+
+.mark.mean {
+  stroke: var(--mean);
+}
+
+.mark.median {
+  stroke: var(--median);
+}
+
+.mark.peak {
+  stroke: var(--peak);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.legend strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.legend i {
+  display: inline-block;
+  height: 14px;
+  margin-right: 6px;
+  border-left: 2px solid;
+  opacity: 0.75;
+  vertical-align: -2px;
+}
+
+.legend .mean {
+  border-color: var(--mean);
+}
+
+.legend .median {
+  border-color: var(--median);
+}
+
+.legend .peak {
+  border-color: var(--peak);
 }
 
 .member {
