@@ -104,13 +104,18 @@ h2 {
 #charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: 16px;
+  column-gap: 16px;
 }
 
+/* Side-by-side cards share row heights, so their charts line up even when the text
+   above them wraps differently. The 8 rows are the most parts a card can have. */
 .card {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 8;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  margin-bottom: 16px;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -124,9 +129,7 @@ h2 {
   line-height: 1.2;
 }
 
-/* Takes up any spare height, so charts in the same row line up. */
 .detail {
-  flex: 1;
   margin: 0 0 16px;
   color: var(--text-secondary);
   font-size: 14px;
@@ -312,7 +315,6 @@ h2 {
 /* Member table */
 
 details {
-  margin-top: 16px;
   padding: 16px 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -350,6 +352,38 @@ thead th {
 
 tbody th {
   font-weight: 400;
+}
+
+.thresholds {
+  margin-top: 8px;
+  table-layout: fixed;
+}
+
+.thresholds caption {
+  padding-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+}
+
+.thresholds th,
+.thresholds td {
+  padding: 4px 0;
+  border-bottom: 0;
+  text-align: center;
+}
+
+.thresholds th {
+  border-bottom: 1px solid var(--grid);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Keeps eight columns from running together on phones. */
+@media (max-width: 420px) {
+  .thresholds {
+    font-size: 11px;
+  }
 }
 
 #notes {

@@ -4,18 +4,21 @@ const DATA_URL = "data/gefs.json";
 
 // `side` is the direction people ask about: highs "or warmer", lows "or colder".
 // `measurable` is the smallest amount, in inches, that counts as rain or snow.
+// `digits` is the decimal places shown, and so also the finest step when pointing or
+// dragging. `keyStep` is the larger step the arrow keys take.
 const CHARTS = [
-  { key: "high_f", title: "High temperature", side: "warmer", digits: 1, steps: [1, 2, 5, 10, 20] },
-  { key: "low_f", title: "Low temperature", side: "colder", digits: 1, steps: [1, 2, 5, 10, 20] },
+  { key: "high_f", title: "High temperature", side: "warmer", digits: 1, keyStep: 1, steps: [1, 2, 5, 10, 20] },
+  { key: "low_f", title: "Low temperature", side: "colder", digits: 1, keyStep: 1, steps: [1, 2, 5, 10, 20] },
   {
     key: "rain_in",
     title: "Rainfall",
     noun: "rain",
     measurable: 0.01,
     minimumRange: 0.5,
-    snap: 0.05,
     digits: 2,
+    keyStep: 0.05,
     steps: [0.1, 0.2, 0.25, 0.5, 1, 2, 5],
+    thresholds: [0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 2],
   },
   {
     key: "snow_in",
@@ -23,9 +26,10 @@ const CHARTS = [
     noun: "snow",
     measurable: 0.1,
     minimumRange: 2,
-    snap: 0.5,
     digits: 1,
+    keyStep: 0.5,
     steps: [0.5, 1, 2, 5, 10, 20],
+    thresholds: [0.1, 1, 2, 4, 6, 8, 12, 18],
   },
 ];
 
@@ -86,20 +90,17 @@ function fitChart(chart) {
 
 /** The chance shown when pointing at a value, and the words that go with it. */
 function readOut(chart, fit, x) {
-  if (chart.measurable) {
-    const amount = Number(x.toFixed(2));
-    return [percent(fit.above(x)), `chance of ${amount} in or more`];
-  }
+  const value = x.toFixed(chart.digits);
+  if (chart.measurable) return [percent(fit.above(x)), `chance of ${value} in or more`];
   const share = chart.side === "warmer" ? fit.above(x) : 1 - fit.above(x);
-  return [percent(share), `chance of ${x}°F or ${chart.side}`];
+  return [percent(share), `chance of ${value}°F or ${chart.side}`];
 }
 
 /** The chance of landing inside the selected range, and the words that go with it. */
 function readRange(chart, fit) {
-  const [from, to] = chart.range;
-  const chance = percent(fit.above(from) - fit.above(to));
-  if (chart.measurable) return [chance, `chance of ${Number(from.toFixed(2))} to ${Number(to.toFixed(2))} in`];
-  return [chance, `chance of ${from}° to ${to}°F`];
+  const chance = percent(fit.above(chart.range[0]) - fit.above(chart.range[1]));
+  const [from, to] = chart.range.map((value) => value.toFixed(chart.digits));
+  return [chance, chart.measurable ? `chance of ${from} to ${to} in` : `chance of ${from}° to ${to}°F`];
 }
 
 // ---------- Drawing ----------
@@ -196,10 +197,11 @@ function addReader(chart, root, view) {
   const hover = svg("g", {});
   root.append(selection, hover);
 
-  const snap = chart.snap ?? 1;
+  const { digits, keyStep } = chart;
   const limit = (value) => Math.max(start, Math.min(xTo, value));
+  const snap = (value) => Number(limit(value).toFixed(digits));
   const middle = chart.measurable ? xTo / 4 : valueAtChance(fit, 0.5, xFrom, xTo);
-  let position = limit(Math.round(middle / snap) * snap);
+  let position = snap(Math.round(middle / keyStep) * keyStep);
 
   const marker = (value) => [
     svg("line", { x1: x(value), x2: x(value), y1: plot.top, y2: plot.bottom, class: "crosshair" }),
@@ -252,7 +254,7 @@ function addReader(chart, root, view) {
   let press = null;
   const follow = (event) => {
     const across = (event.clientX - root.getBoundingClientRect().left - plot.left) / (plot.right - plot.left);
-    position = limit(Math.round((xFrom + across * (xTo - xFrom)) / snap) * snap);
+    position = snap(xFrom + across * (xTo - xFrom));
   };
   root.onpointerdown = (event) => {
     if (event.button !== 0) return;
@@ -302,7 +304,7 @@ function addReader(chart, root, view) {
     if (!direction) return;
     event.preventDefault();
     keyAnchor = event.shiftKey ? (keyAnchor ?? position) : null;
-    position = limit((Math.round(position / snap) + direction) * snap);
+    position = snap((Math.round(position / keyStep) + direction) * keyStep);
     if (keyAnchor === null) showPoint();
     else selectFrom(keyAnchor);
   };
@@ -323,6 +325,30 @@ function showMarks(chart) {
       return item;
     })
   );
+}
+
+/** An empty table with one column per threshold, for `showThresholds` to fill in. */
+function buildThresholds(chart) {
+  const table = document.createElement("table");
+  table.className = "thresholds";
+  table.createCaption().textContent = `Chance of at least this much ${chart.noun}`;
+  const amounts = table.createTHead().insertRow();
+  const chances = table.createTBody().insertRow();
+  for (const threshold of chart.thresholds) {
+    const amount = document.createElement("th");
+    amount.scope = "col";
+    amount.textContent = `${threshold}"`;
+    amounts.append(amount);
+    chances.insertCell();
+  }
+  return table;
+}
+
+function showThresholds(chart, fit) {
+  const cells = chart.thresholdTable.tBodies[0].rows[0].cells;
+  chart.thresholds.forEach((threshold, i) => {
+    cells[i].textContent = percent(fit.above(threshold));
+  });
 }
 
 /** The line under each chart: the selected range, or how to select one. */
@@ -360,16 +386,10 @@ function hideTooltip() {
 
 /** The headline number and the sentence under it, read from the same curve as the chart. */
 function describe(chart, fit) {
+  if (chart.measurable) return [percent(fit.chance), `Chance of any measurable ${chart.noun}.`];
   const { from, to } = chart;
-  if (!chart.measurable) {
-    const [low, middle, high] = [0.9, 0.5, 0.1].map((c) => Math.round(valueAtChance(fit, c, from, to)));
-    return [`${middle}°F`, `Median. 80% chance of ${low}° to ${high}°F.`];
-  }
-  const amounts = [0.5, 0.1]
-    .filter((chance) => fit.chance > chance)
-    .map((chance) => `${percent(chance)} chance of at least ${valueAtChance(fit, chance, from, to).toFixed(chart.digits)} in`);
-  const detail = [`Chance of any measurable ${chart.noun}`, amounts.join(", ")].filter(Boolean);
-  return [percent(fit.chance), `${detail.join(". ")}.`];
+  const [low, middle, high] = [0.9, 0.5, 0.1].map((c) => Math.round(valueAtChance(fit, c, from, to)));
+  return [`${middle}°F`, `Median. 80% chance of ${low}° to ${high}°F.`];
 }
 
 function formatDate(date, options) {
@@ -390,6 +410,7 @@ function render() {
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
     showMarks(chart);
+    if (chart.thresholds) showThresholds(chart, chart.fits[selected]);
     drawChart(chart, card.querySelector("svg"));
   });
 
@@ -476,6 +497,10 @@ function buildPage() {
     chart.legend.className = "legend";
     const plot = svg("svg", { role: "slider", "aria-label": label });
     card.append(title, headline, detail, caption, plot, chart.legend, chart.rangeLine);
+    if (chart.thresholds) {
+      chart.thresholdTable = buildThresholds(chart);
+      card.append(chart.thresholdTable);
+    }
     byId("charts").append(card);
   }
 
