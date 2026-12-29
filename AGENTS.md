@@ -1,8 +1,8 @@
 # Project guide
 
-A static website showing probability distributions of daily high, low, rainfall and snowfall for Hood River, OR, from weather model ensembles. The page fetches the forecasts from [Open-Meteo](https://open-meteo.com/en/docs/ensemble-api) in the visitor's browser. It is plain HTML, CSS and JavaScript with no build step.
+A static website showing probability distributions of daily low, high, rainfall and snowfall for Hood River, OR, from weather model ensembles. The page fetches the forecasts from [Open-Meteo](https://open-meteo.com/en/docs/ensemble-api) in the visitor's browser. It is plain HTML, CSS and JavaScript with no build step.
 
-It is hosted on GitHub Pages from `docs/`. Nothing needs to run on a schedule, because every visit loads the latest forecasts.
+It is hosted on GitHub Pages from `docs/`, at https://henryj111.github.io/ProbabilisticWeatherForecast/. Nothing needs to run on a schedule, because every visit loads the latest forecasts. A push to `main` is live in about a minute, but browsers can keep using the old files for 10 minutes.
 
 ## Commands
 
@@ -14,13 +14,15 @@ There is no test suite.
 
 ## Files
 
+- `docs/index.html`: the page, its "How to read this" notes and the credits
+- `docs/style.css`: the layout, and the light and dark colors
 - `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, and the blend
-- `docs/distribution.js`: the statistics (smoothing, mean, median, peak)
-- `docs/app.js`: fits the curves, draws the charts, handles hover and drag
+- `docs/distribution.js`: the statistics (weighted smoothing, mean, median, peak)
+- `docs/app.js`: fits the curves, draws the charts, fills in the tables and the notes that depend on the model, and handles pointing, dragging and arrow keys
 
 ## Open-Meteo
 
-**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20, and the blend is roughly 60. The page keeps answers for 10 minutes so that switching models costs nothing. Save responses and reuse them when testing. There is no uptime guarantee.
+**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute, 5,000 an hour and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20, and the blend is roughly 60. The page keeps answers for 10 minutes so that switching models costs nothing. Save responses and reuse them when testing. There is no uptime guarantee.
 
 **Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
@@ -34,7 +36,7 @@ There is no test suite.
 
 **Run times:** these come from `/data/<name>/static/meta.json`, where ICON has a different name (`updates` in `MODELS`). The page still works if that request fails.
 
-**Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before. While a new run is arriving, Open-Meteo replaces the numbers as they come in but updates the run time only at the end, so the page can show newer numbers than its label says.
+**Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before. ICON's longest runs stop at 180 h, so it often lacks the last day. While a new run is arriving, Open-Meteo replaces the numbers as they come in but updates the run time only at the end, so the page can show newer numbers than its label says.
 
 ## Elevation adjustment
 
@@ -52,9 +54,9 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 
 ## Blend
 
-`MODELS[0]` combines five ensembles. Every member keeps its own value, and its weight is its model's share divided by the model's number of members. Temperature and rain have separate shares, and snow uses the rain shares.
+`MODELS[0]`, which the page opens with, combines five ensembles. Every member keeps its own value, and its weight is its model's share divided by the model's number of members. Temperature and rain have separate shares, and snow uses the rain shares. The last two columns are the corrections, which cancel each model's usual error.
 
-| Model | Temperature | Rain, snow | Low | High |
+| Model | Temperature | Rain, snow | Added to lows | Added to highs |
 |---|---|---|---|---|
 | ECMWF AI | 65% | 25% | -2.0°F | +0.4°F |
 | ECMWF | 20% | 25% | -1.9°F | +1.4°F |
@@ -75,25 +77,28 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 **Limits:**
 - Snow is untested. The station had two snowy days in 15 months.
 - January was not covered, because the archive starts in late February 2026.
-- The stated ranges are a little too narrow. The 80% range held the observed low 60% of the time 1 day ahead, and 70-80% of the time for highs and for lows further ahead.
+- The stated ranges are too narrow, most of all for the next day's low. The 80% range held the observed low 60% of the time 1 day ahead, and 70-80% of the time for highs and for lows further ahead.
 
 **Missing models:** a model that fails to load or doesn't reach a day is left out, and the others make up its share. A day needs at least half of the weight for both temperature and rain, so there is no blend without ECMWF AI.
 
 ## Website
 
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
+- The large number is the median for temperature, and the chance of a measurable amount for rain and snow. The row at the bottom of a card gives the 80% range for temperature, and the chance of at least each of the `thresholds` in `CHARTS` for rain and snow.
 - Curves are kernel density estimates (Silverman bandwidth). Rain and snow are smoothed on a cube-root scale, and the curve starts at the share of members with a measurable amount (0.01 in of rain, 0.1 in of snow).
 - Members can have weights (`usedMembers` in `docs/app.js`). With equal weights the curves are the same as without any.
 - Every number on the page except the member table comes from the smoothed curve, so the parts always agree. With GEFS's 31 members, the curve can differ from raw member counts by up to about 10 percentage points.
 - For rain and snow, the mean and median count dry members as zero. Peak density is shown for temperature only: for rain it nearly always sat at 0.01 in, and for snow the peak was often too flat to mean much.
+- Chances below 0.1% are shown as zero, because only the smoothing puts them there.
 - Axes are shared across all days so that days can be compared. They are not shared between models.
 - A mouse selects a range by dragging. On a touch screen, one finger reads values and a second finger selects the range, so one finger can still scroll the page. Test it on a real phone, or with the DevTools command `Input.dispatchTouchEvent`, where `touchEnd` lists the fingers being lifted.
+- "How to read this" starts closed, so anything a visitor must see, such as the Open-Meteo credit, has to be outside it.
 - Use ordinary `<script>` tags, not ES modules. Windows can serve `.js` as `text/plain`, which makes browsers block modules on the local server.
 - Handle days with no precipitation at all. In summer, snowfall will be zero for every member.
 
 ### Adding a model
 
-1. Add it to `MODELS` at the top of `docs/forecast.js`. The menu fills itself from that list.
+1. Add it to `MODELS` at the top of `docs/forecast.js`. The menu fills itself from that list. Set `hasControl`, and `updates` if its run times have another name. It joins the blend only if it is also added to `parts`.
 2. Compare Open-Meteo's height for it (`elevation` in the response) with the model's own terrain, and set `terrain` if they differ.
 3. Check that the notes in `docs/index.html` and `docs/app.js` are true for it, and credit the source.
 
