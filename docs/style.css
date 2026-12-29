@@ -753,6 +753,18 @@ tbody th {
   }
 }
 
+/* Where a day and its date don't fit side by side, the date gets its own line. */
+@media (max-width: 860px) {
+  #days .date {
+    display: block;
+    text-align: center;
+  }
+
+  #days span:empty {
+    height: 145px;
+  }
+}
+
 @media (max-width: 640px) {
   #source-info {
     text-align: left;
@@ -777,11 +789,6 @@ tbody th {
 
   #days .low {
     font-size: 14px;
-  }
-
-  #days .date {
-    display: block;
-    text-align: center;
   }
 
   #days .month {
@@ -846,9 +853,6 @@ tbody th {
     height: 36px;
   }
 
-  #days span:empty {
-    height: 145px;
-  }
 
   body:has(.card.full) #credit {
     padding: 8px 16px 14px;
