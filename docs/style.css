@@ -139,7 +139,7 @@ header label {
 }
 
 /* Side-by-side cards share row heights, so their charts line up even when the text
-   above them wraps differently. The 7 rows are the most parts a card can have. */
+   above them wraps differently. The 7 rows are the parts of a card. */
 .card {
   display: grid;
   grid-row: span 7;
@@ -384,26 +384,26 @@ tbody th {
   font-weight: 400;
 }
 
-.thresholds {
+.figures {
   margin-top: 8px;
   table-layout: fixed;
 }
 
-.thresholds caption {
+.figures caption {
   padding-bottom: 4px;
   color: var(--text-secondary);
   font-size: 12px;
   text-align: left;
 }
 
-.thresholds th,
-.thresholds td {
+.figures th,
+.figures td {
   padding: 4px 0;
   border-bottom: 0;
   text-align: center;
 }
 
-.thresholds th {
+.figures th {
   border-bottom: 1px solid var(--grid);
   color: var(--text);
   font-weight: 600;
@@ -415,7 +415,7 @@ tbody th {
     font-size: 24px;
   }
 
-  .thresholds {
+  .figures {
     font-size: 11px;
   }
 }

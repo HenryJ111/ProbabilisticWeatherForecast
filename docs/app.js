@@ -387,27 +387,38 @@ function showMarks(chart) {
   );
 }
 
-/** An empty table with one column per threshold, for `showThresholds` to fill in. */
-function buildThresholds(chart) {
+/** The table at the bottom of a card, with an empty row for `showFigures` to fill in. */
+function buildFigures(chart) {
   const table = document.createElement("table");
-  table.className = "thresholds";
-  table.createCaption().textContent = `Chance of at least this much ${chart.noun}`;
-  const amounts = table.createTHead().insertRow();
-  const chances = table.createTBody().insertRow();
-  for (const threshold of chart.thresholds) {
-    const amount = document.createElement("th");
-    amount.scope = "col";
-    amount.textContent = `${threshold}"`;
-    amounts.append(amount);
-    chances.insertCell();
+  table.className = "figures";
+  if (chart.measurable) table.createCaption().textContent = `Chance of at least this much ${chart.noun}`;
+  const headings = chart.measurable
+    ? chart.thresholds.map((threshold) => `${threshold}"`)
+    : ["10% chance below", "80% range", "10% chance above"];
+  const top = table.createTHead().insertRow();
+  const bottom = table.createTBody().insertRow();
+  for (const heading of headings) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = heading;
+    top.append(cell);
+    bottom.insertCell();
   }
   return table;
 }
 
-function showThresholds(chart, fit) {
-  const cells = chart.thresholdTable.tBodies[0].rows[0].cells;
-  chart.thresholds.forEach((threshold, i) => {
-    cells[i].textContent = percent(fit.above(threshold));
+/** Chances of set amounts for rain and snow, and the likely range for temperature. */
+function showFigures(chart, fit) {
+  let figures;
+  if (chart.measurable) {
+    figures = chart.thresholds.map((threshold) => percent(fit.above(threshold)));
+  } else {
+    const [low, high] = [0.9, 0.1].map((c) => valueAtChance(fit, c, chart.from, chart.to).toFixed(chart.digits));
+    figures = [`${low}°F`, `${low}° to ${high}°F`, `${high}°F`];
+  }
+  const { cells } = chart.figures.tBodies[0].rows[0];
+  figures.forEach((figure, i) => {
+    cells[i].textContent = figure;
   });
 }
 
@@ -446,12 +457,10 @@ function hideTooltip() {
 
 // ---------- Page ----------
 
-/** The headline number and the sentence under it, read from the same curve as the chart. */
+/** The headline number and any words under it, read from the same curve as the chart. */
 function describe(chart, fit) {
   if (chart.measurable) return [percent(fit.chance), `Chance of any measurable ${chart.noun}.`];
-  const { from, to } = chart;
-  const [low, middle, high] = [0.9, 0.5, 0.1].map((c) => Math.round(valueAtChance(fit, c, from, to)));
-  return [`${middle}°F`, `Median. 80% chance of ${low}° to ${high}°F.`];
+  return [`${Math.round(valueAtChance(fit, 0.5, chart.from, chart.to))}°F`, ""];
 }
 
 function formatDate(date, options) {
@@ -472,7 +481,7 @@ function render() {
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
     showMarks(chart);
-    if (chart.thresholds) showThresholds(chart, chart.fits[selected]);
+    showFigures(chart, chart.fits[selected]);
     drawChart(chart, card.querySelector("svg"));
   });
 
@@ -609,11 +618,8 @@ function buildPage() {
     chart.legend = document.createElement("div");
     chart.legend.className = "legend";
     const plot = svg("svg", { role: "slider", "aria-label": label });
-    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine);
-    if (chart.thresholds) {
-      chart.thresholdTable = buildThresholds(chart);
-      card.append(chart.thresholdTable);
-    }
+    chart.figures = buildFigures(chart);
+    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine, chart.figures);
     byId("charts").append(card);
   }
 }
