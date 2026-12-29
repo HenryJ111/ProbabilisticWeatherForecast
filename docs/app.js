@@ -510,16 +510,18 @@ function showForecast(loaded) {
     timeZoneName: "short",
   });
   byId("run").textContent =
-    `${members.length}-member ${forecast.model} ensemble, run started ${runTime} (${forecast.run.slice(11, 13)}Z)`;
+    `${members.length}-member ${forecast.model} ensemble (Elev ${grid.elevation_ft} ft), ` +
+    `run started ${runTime} (${forecast.run.slice(11, 13)}Z)`;
 
   byId("model-name").textContent = forecast.model;
   byId("member-count").textContent = members.length;
   byId("snow-ratio").textContent = snowRatio;
   byId("terrain").textContent =
-    `The nearest model grid point (${grid.lat.toFixed(2)}, ${grid.lon.toFixed(2)}) sits at ` +
-    `${grid.elevation_ft.toLocaleString("en-US")} ft in the model’s smoothed terrain, while town is near ` +
-    `${location.elevation_ft} ft. Expect temperatures to usually read too cold and snowfall too high. ` +
-    `No correction is applied yet.`;
+    `The elevation at the top is the height of the model’s smoothed terrain at its grid point nearest town ` +
+    `(${grid.lat.toFixed(2)}, ${grid.lon.toFixed(2)}). Town is near ${location.elevation_ft} ft, so expect ` +
+    `temperatures to usually read too cold and snowfall too high. Each model smooths the terrain differently, and ` +
+    `a higher one usually reads colder and snowier, so part of the gap between two models can come from elevation ` +
+    `alone. No correction is applied yet.`;
 
   byId("days").replaceChildren(
     ...forecast.days.map((day, i) => {

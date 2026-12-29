@@ -75,7 +75,7 @@ uv run python -m http.server 8000 --directory docs
 
 ## Known bias
 
-Both models' nearest grid point (45.75, -121.50) is 5 km from town, but the terrain there is 1,991 ft in GEFS and 1,319 ft in ECMWF, and town is about 160 ft. The 670 ft gap is probably part of why GEFS reads colder and snowier than ECMWF. Temperatures usually read too cold and snowfall too high. **No correction is applied**, and the page says so. Update that note if one is added.
+Both models' nearest grid point (45.75, -121.50) is 5 km from town, but the terrain there is 1,991 ft in GEFS and 1,319 ft in ECMWF, and town is about 160 ft. The 670 ft gap is probably part of why GEFS reads colder and snowier than ECMWF. Temperatures usually read too cold and snowfall too high. **No correction is applied**. The page shows the elevation at the top and explains it in the notes, so update both if one is added.
 
 ## Website
 
@@ -93,7 +93,7 @@ Both models' nearest grid point (45.75, -121.50) is 5 km from town, but the terr
 1. Write a script that saves its data with `save_forecast` from `scripts/common.py`. The number of members and days can differ.
 2. Add its name and file to `MODELS` at the top of `docs/app.js`. The menu fills itself from that list.
 3. Use the shared 06Z to 06Z forecast day, so that models can be compared and the page's note about days stays true.
-4. Check that the notes in `docs/index.html` and the terrain note in `docs/app.js` are true for it, and credit the source.
+4. Check that the notes in `docs/index.html` and `docs/app.js` are true for it, and credit the source.
 
 ## Checking changes
 
