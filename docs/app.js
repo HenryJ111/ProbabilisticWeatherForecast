@@ -459,7 +459,7 @@ function hideTooltip() {
 
 /** The headline number and any words under it, read from the same curve as the chart. */
 function describe(chart, fit) {
-  if (chart.measurable) return [percent(fit.chance), `Chance of any measurable ${chart.noun}.`];
+  if (chart.measurable) return [percent(fit.chance), `Chance of measurable ${chart.noun}.`];
   return [`${Math.round(valueAtChance(fit, 0.5, chart.from, chart.to))}°F`, ""];
 }
 
