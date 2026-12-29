@@ -11,8 +11,8 @@ const MODELS = [
 // `digits` is the decimal places shown, and so also the finest step when pointing or
 // dragging. `keyStep` is the larger step the arrow keys take.
 const CHARTS = [
-  { key: "high_f", title: "High temperature", side: "warmer", digits: 1, keyStep: 1, steps: [1, 2, 5, 10, 20] },
   { key: "low_f", title: "Low temperature", side: "colder", digits: 1, keyStep: 1, steps: [1, 2, 5, 10, 20] },
+  { key: "high_f", title: "High temperature", side: "warmer", digits: 1, keyStep: 1, steps: [1, 2, 5, 10, 20] },
   {
     key: "rain_in",
     title: "Rainfall",
@@ -483,8 +483,8 @@ function render() {
       name.textContent = member === 0 ? "Control" : member;
       row.append(name);
       const cells = [
-        day.high_f[i].toFixed(1),
         day.low_f[i].toFixed(1),
+        day.high_f[i].toFixed(1),
         day.rain_in[i].toFixed(2),
         day.snow_in[i].toFixed(1),
       ];
