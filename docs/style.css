@@ -48,6 +48,7 @@
 
 * {
   box-sizing: border-box;
+  touch-action: manipulation; /* no zoom on a double tap, but pinching still zooms */
 }
 
 body {
