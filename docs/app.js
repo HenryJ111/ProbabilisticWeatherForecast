@@ -281,8 +281,10 @@ function addReader(chart, root, view) {
   };
   const showPoint = () => {
     const parts = marker(position);
-    if (chart.side && !chart.range) {
-      const ends = chart.side === "warmer" ? [position, xTo] : [xFrom, position];
+    if (!chart.range) {
+      // Temperatures shade the side the words describe. Rain and snow fill up to the amount
+      // pointed at, because "at least 2 in" includes all of the first 2 inches.
+      const ends = chart.side === "warmer" ? [position, xTo] : [start, position];
       parts.unshift(svg("path", { d: areaPath(...ends), class: "shaded" }));
     }
     hover.replaceChildren(...parts);
