@@ -275,20 +275,25 @@ header {
   --curve: var(--snow);
 }
 
-.card h2 {
+.top {
   padding-right: 32px;
 }
 
-.card .day {
+/* The date and its arrows, in full screen only. */
+.stepper {
   display: none;
+  align-items: center;
   color: var(--text-secondary);
-  font-weight: 400;
 }
 
-.full-button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.stepper span {
+  min-width: 112px; /* keeps the arrows still while the date changes */
+  text-align: center;
+  white-space: nowrap;
+}
+
+.full-button,
+.stepper button {
   display: grid;
   place-items: center;
   width: 40px;
@@ -300,19 +305,37 @@ header {
   cursor: pointer;
 }
 
+.full-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.stepper button {
+  width: 32px;
+  height: 32px;
+}
+
+.stepper button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 /* Touch screens keep the last thing tapped in its hover state, so this is for a mouse only. */
 @media (hover: hover) {
-  .full-button:hover {
+  .full-button:hover,
+  .stepper button:enabled:hover {
     background: var(--hover);
   }
 
-  .full-button:hover .icon {
+  .full-button:hover .icon,
+  .stepper button:enabled:hover .icon {
     stroke: var(--text);
   }
 }
 
-.icon.enlarge,
-.icon.shrink {
+.full-button .icon,
+.stepper .icon {
   width: 18px;
   height: 18px;
   fill: none;
@@ -344,8 +367,16 @@ header {
   zoom: var(--scale);
 }
 
-.card.full h2 {
+.card.full .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
   padding-right: 48px;
+}
+
+.card.full .stepper {
+  display: flex;
 }
 
 /* Safari would make a height of 100% as tall as the whole card, unless the chart is
@@ -358,10 +389,6 @@ header {
   position: absolute;
   inset: 0;
   height: 100%;
-}
-
-.card.full .day {
-  display: inline;
 }
 
 .card.full .enlarge {
@@ -377,7 +404,7 @@ header {
   right: 20px;
 }
 
-.card.full .icon {
+.card.full .full-button .icon {
   width: 24px;
   height: 24px;
 }
@@ -666,6 +693,66 @@ tbody th {
   font-weight: 600;
 }
 
+.figures .zero {
+  color: var(--text-secondary);
+  opacity: 0.7;
+}
+
+/* Until the first forecast arrives, faint blocks stand in for the numbers and charts. */
+
+.loading .full-button,
+.loading details {
+  display: none;
+}
+
+#days span:empty {
+  height: 126px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+
+.loading .plot {
+  background: var(--hover);
+}
+
+.loading .headline::before,
+.loading .legend::before {
+  display: block;
+  border-radius: 6px;
+  background: var(--grid);
+  content: "";
+}
+
+.loading .headline::before {
+  width: 92px;
+  height: 36px;
+  margin: 6px 0;
+}
+
+.loading .legend::before {
+  width: 200px;
+  height: 12px;
+  margin: 4px 0;
+}
+
+.loading .figures td::before {
+  color: var(--text-secondary);
+  content: "–";
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading :is(.plot, .headline, .legend),
+  #days span:empty {
+    animation: breathe 1s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.4;
+  }
+}
+
 @media (max-width: 640px) {
   #source-info {
     text-align: left;
@@ -722,12 +809,17 @@ tbody th {
   }
 
   .figures,
+  #days .when,
   #days .wet {
     letter-spacing: -0.03em;
   }
 
   .figures {
     font-size: 11px;
+  }
+
+  .loading .card[data-key$="_f"] .legend {
+    min-height: 41px; /* it takes two lines here */
   }
 }
 
@@ -741,13 +833,30 @@ tbody th {
     right: 8px;
   }
 
+  .card.full .top {
+    display: block;
+  }
+
+  .stepper {
+    margin-left: -16px; /* lines the arrow up with the text above */
+  }
+
+  .stepper button {
+    width: 40px;
+    height: 36px;
+  }
+
+  #days span:empty {
+    height: 145px;
+  }
+
   body:has(.card.full) #credit {
     padding: 8px 16px 14px;
   }
 }
 
 /* A phone on its side: the title, number and words share one line to leave room for the chart. */
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (min-width: 600px) and (orientation: landscape) {
   .card.full {
     grid-template-rows: minmax(32px, auto) minmax(120px, 1fr) auto auto;
     grid-template-columns: auto auto minmax(0, 1fr);
@@ -759,8 +868,19 @@ tbody th {
     align-self: center;
   }
 
-  .card.full h2 {
+  .card.full .top {
+    display: flex;
+    flex-wrap: nowrap;
     padding: 0;
+    white-space: nowrap;
+  }
+
+  .stepper {
+    margin: 0;
+  }
+
+  .stepper button {
+    height: 32px;
   }
 
   .card.full .headline {

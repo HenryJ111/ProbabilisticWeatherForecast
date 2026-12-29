@@ -16,6 +16,8 @@ There is no test suite.
 
 - `docs/index.html`: the page, its "How to read this" notes and the credits
 - `docs/style.css`: the layout, and the light and dark colors
+- `docs/icon.svg` and `docs/icon.png`: the icon for browser tabs, and for phone home screens (which need the PNG, with square corners)
+- `docs/preview.png`: the picture shown when someone shares a link. It has no numbers, so nobody mistakes it for a forecast. Its address in `docs/index.html` has to be the full one.
 - `docs/fonts/`: the Inter font (Latin letters only) and its license, which has to stay with it
 - `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, and the blend
 - `docs/distribution.js`: the statistics (weighted smoothing, mean, median, peak)
@@ -27,7 +29,7 @@ There is no test suite.
 
 **Many visitors:** each visitor's browser makes its own requests, so a hundred people at once don't share a limit. People behind one IP address do, such as an office, a school or some phones on the same carrier. About 10 blend loads a minute from one address would reach the limit.
 
-**When the page asks:** on every load or reload, and when switching to a model it hasn't loaded in the last 10 minutes. Answers are kept in memory only (`answers` in `docs/forecast.js`), so a reload always gets the latest data. An open tab doesn't update by itself.
+**When the page asks:** on every load or reload, and when switching to a model it hasn't loaded in the last 10 minutes. Answers are kept in memory only (`answers` in `docs/forecast.js`), so a reload always gets the latest data. A page left open loads again quietly when the forecast is over an hour old or from an earlier date in Hood River (`refreshIfOld` in `docs/app.js`). It checks every minute while it is visible, and when someone comes back to it. If that fails, the old forecast stays, and it tries again after 2 minutes.
 
 **Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
@@ -91,18 +93,20 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
 - The top right has the model menu and a short line with the run time. Single models also show their terrain height there, because it explains why some are colder and snowier. The blend shows how many models loaded if any are missing. The full run time and the list of models are in "How to read this". `label` in `MODELS` is what the menu shows when it differs from the name.
 - The row of days shows each day's median high and low, and the chance of rain or snow, whichever is more likely, or both if each is at least 30% likely (`likelyTypes` in `docs/app.js`). The numbers come from the same function as the large ones on the charts.
+- The first day says "Today", going by the date in Hood River rather than the visitor's.
+- Until the first forecast arrives, faint blocks hold the page's shape (`.loading` in `docs/style.css`). Their heights are measured from the real page, so update them if the row of days or the legends change height. They don't include the second rain or snow line some days have.
 - The large number is the median for temperature, and the chance of a measurable amount for rain and snow. The row at the bottom of a card gives the 80% range for temperature, and the chance of at least each of the `thresholds` in `CHARTS` for rain and snow.
 - Curves are kernel density estimates (Silverman bandwidth). Rain and snow are smoothed on a cube-root scale, and the curve starts at the share of members with a measurable amount (0.01 in of rain, 0.1 in of snow).
 - Members can have weights (`usedMembers` in `docs/app.js`). With equal weights the curves are the same as without any.
 - Every number on the page except the member table comes from the smoothed curve, so the parts always agree. With GEFS's 31 members, the curve can differ from raw member counts by up to about 10 percentage points.
 - For rain and snow, the mean and median count dry members as zero. Peak density is shown for temperature only: for rain it nearly always sat at 0.01 in, and for snow the peak was often too flat to mean much.
-- Chances below 0.1% are shown as zero, because only the smoothing puts them there.
+- Chances below 0.1% are shown as zero, because only the smoothing puts them there. Zeros in the rain and snow rows are faded.
 - Axes are shared across all days so that days can be compared. They are not shared between models.
 - Because the axes hold still, the curves glide to their new shape when the day changes, but not when the model does. Nothing moves for visitors who ask for less motion, which includes Windows with "Animation effects" off. To test the motion there, emulate `prefers-reduced-motion: no-preference` in DevTools.
 - Each chart has its own color: dark blue for lows, red for highs, light blue for rain and gray for snow. The mean is orange, the median purple and the peak black (white in dark mode). They are solid and were picked to stay easy to tell apart on every chart color, also for color-blind visitors. Avoid red and blue, which vanish on the temperature charts. The rain and snow colors are about the lightest that still stand out on white (3:1 contrast).
 - Pointing at a temperature chart shades the side the words describe: left for "or colder", right for "or warmer". Rain and snow shade from zero up to the pointer, like filling up to that amount, because "at least 2 in" includes all of the first 2 inches. For them the chance is the curve's height at that point, not the size of the shaded area. That is why a selected range there is a plain band.
 - A mouse selects a range by dragging. On a touch screen, one finger reads values and a second finger selects the range, so one finger can still scroll the page. Test it on a real phone, or with the DevTools command `Input.dispatchTouchEvent`, where `touchEnd` lists the fingers being lifted.
-- The button in a card's corner shows the whole card full screen (`setFullScreen` in `docs/app.js`). Everything grows by the same factor, up to 2 (`chart.scale`, `--scale`), so pointer positions on the chart are divided by it. iPhones have no full screen for pages, so there the card fills the browser window. The chart sits in its own box (`.plot-space`), because Safari otherwise makes it as tall as the whole card. The Open-Meteo credit stays visible under the card. Headless Chrome refuses real full screen, so try that part in a normal browser.
+- The button in a card's corner shows the whole card full screen (`setFullScreen` in `docs/app.js`). Arrows beside the date change the day there, because the row of days is hidden. Everything grows by the same factor, up to 2 (`chart.scale`, `--scale`), so pointer positions on the chart are divided by it. iPhones have no full screen for pages, so there the card fills the browser window. The chart sits in its own box (`.plot-space`), because Safari otherwise makes it as tall as the whole card. The Open-Meteo credit stays visible under the card. Headless Chrome refuses real full screen, so try that part in a normal browser.
 - Double-tap zoom is off (`touch-action: manipulation`), because quick taps on the days set it off. It is set on every element, because Safari starts over inside anything that scrolls. Pinching still zooms, except on the charts, where two fingers select a range.
 - "How to read this" starts closed, so anything a visitor must see, such as the Open-Meteo credit, has to be outside it.
 - Use ordinary `<script>` tags, not ES modules. Windows can serve `.js` as `text/plain`, which makes browsers block modules on the local server.
@@ -130,4 +134,5 @@ RRFS (3 km) is listed but returned nothing, and NBM is a single forecast without
 - **Against the source:** commit `300bc48` has scripts that read GEFS and ECMWF directly from the model files with Herbie.
 - **Statistics:** compare against Python's `statistics.kde` (needs Python 3.13+: `uv run --no-project -p 3.13 python ...`).
 - **iPhones:** iPhone browsers use Apple's WebKit engine, including Chrome, and its layout can differ from Chrome on a computer. Playwright has a WebKit build for Windows. Check cards in full screen upright and sideways, at about 375 × 650 and 734 × 320, which is what is left beside the browser's own bars.
+- **Refreshing:** replace `Date` with one that can be moved forward, then dispatch `visibilitychange`. Check an hour later, past midnight, and with requests failing.
 - **Page:** check desktop and phone widths, light and dark mode, a day with no precipitation, and Open-Meteo being unavailable. The local server sometimes refuses a file when several browsers start at once, which leaves the page stuck on "Loading".

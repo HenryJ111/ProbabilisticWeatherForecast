@@ -51,6 +51,8 @@ function percent(share) {
 
 const ALSO_LIKELY = 0.3; // the chance at which the less likely of rain and snow is shown for a day too
 const GLIDE = 400; // milliseconds the curves take to move to another day
+const OLD = 60 * 60 * 1000; // milliseconds until a page that is still open loads the forecast again
+const RETRY = 2 * 60 * 1000; // milliseconds until it tries again if that fails
 
 let forecast;
 let selected = 0;
@@ -470,6 +472,7 @@ function showFigures(chart, fit) {
   const { cells } = chart.figures.tBodies[0].rows[0];
   figures.forEach((figure, i) => {
     cells[i].textContent = figure;
+    cells[i].classList.toggle("zero", figure === "0%");
   });
 }
 
@@ -518,12 +521,19 @@ function formatDate(date, options) {
   return new Date(`${date}T12:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
 }
 
+/** Today's date in Hood River, wherever the visitor is, written like the dates in the forecast. */
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: TOWN.timeZone });
+
+const weekday = (date) => (date === today() ? "Today" : formatDate(date, { weekday: "short" }));
+
 const ICONS = {
   rain: [["M12 2.5c4 4.7 6.8 8.3 6.8 12a6.8 6.8 0 0 1-13.6 0c0-3.7 2.8-7.3 6.8-12z"]],
   // One arm and its opposite, drawn three times to make six.
   snow: [0, 60, 120].map((angle) => ["M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3", `rotate(${angle} 12 12)`]),
   enlarge: [["M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"]],
   shrink: [["M4 14h6v6M20 10h-6V4M14 10l6-6M10 14l-6 6"]],
+  previous: [["M15 5l-7 7 7 7"]],
+  next: [["M9 5l7 7-7 7"]],
 };
 
 function icon(name, isUnlikely) {
@@ -561,7 +571,7 @@ function buildDay(day, i) {
   const button = part(
     "button",
     "",
-    part("span", "when", formatDate(day.date, { weekday: "short" }), " ", date),
+    part("span", "when", weekday(day.date), " ", date),
     part("strong", "", high.replace("F", "")),
     part("span", "low", low.replace("F", "")),
     ...types.map(({ noun, chance }) => part("span", "wet", icon(noun, chance === "0%"), chance))
@@ -569,23 +579,24 @@ function buildDay(day, i) {
   button.type = "button";
   button.setAttribute(
     "aria-label",
-    `${formatDate(day.date, { weekday: "long", month: "long", day: "numeric" })}: ` +
+    (day.date === today() ? "Today, " : "") +
+      `${formatDate(day.date, { weekday: "long", month: "long", day: "numeric" })}: ` +
       [`high ${high}`, `low ${low}`, ...types.map(({ noun, chance }) => `${chance} chance of ${noun}`)].join(", ")
   );
-  button.addEventListener("click", () => {
-    if (i === selected) return;
-    selected = i;
-    for (const chart of CHARTS) chart.range = null;
-    render(true);
-  });
+  button.addEventListener("click", () => selectDay(i));
   return button;
+}
+
+function selectDay(i) {
+  if (i === selected || !forecast.days[i]) return;
+  selected = i;
+  for (const chart of CHARTS) chart.range = null;
+  render(true);
 }
 
 /** Show the selected day. When only the day changed, the curves move to their new shape. */
 function render(isNewDay = false) {
   const day = forecast.days[selected];
-  const date = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
-  const shortDate = formatDate(day.date, { weekday: "short", month: "short", day: "numeric" });
   const scale = Math.max(1, Math.min(2, innerWidth / 900, innerHeight / 620)); // for full screen
   document.documentElement.style.setProperty("--scale", fullCard() ? scale : 1);
   hideTooltip();
@@ -599,14 +610,17 @@ function render(isNewDay = false) {
     const [headline, detail] = describe(chart, chart.fits[selected]);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
-    card.querySelector(".day").textContent = ` · ${innerWidth < 640 ? shortDate : date}`;
+    const [previous, date, next] = card.querySelector(".stepper").children;
+    date.textContent = `${weekday(day.date)}, ${formatDate(day.date, { month: "short", day: "numeric" })}`;
+    previous.disabled = selected === 0;
+    next.disabled = selected === forecast.days.length - 1;
     chart.scale = card === fullCard() ? scale : 1;
     showMarks(chart);
     showFigures(chart, chart.fits[selected]);
     drawChart(chart, card.querySelector(".plot"), isNewDay);
   });
 
-  byId("table-day").textContent = date;
+  byId("table-day").textContent = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
   byId("members").replaceChildren(
     ...forecast.members.map((member, i) => {
       const row = document.createElement("tr");
@@ -659,7 +673,7 @@ function setFullScreen(card) {
 
 function nameFullButton(card) {
   const button = card.querySelector(".full-button");
-  const title = card.querySelector("h2").firstChild.textContent;
+  const title = card.querySelector("h2").textContent;
   button.title = card === fullCard() ? "Exit full screen" : "Full screen";
   button.setAttribute("aria-label", card === fullCard() ? "Exit full screen" : `Show ${title} full screen`);
 }
@@ -695,8 +709,11 @@ function showBlend(parts) {
     `how far off they usually were at Hood River’s airport from February to December 2026.`;
 }
 
-/** Put a newly loaded forecast on the page, staying on the same date if it has it. */
-function showForecast(loaded) {
+/**
+ * Put a newly loaded forecast on the page, staying on the same date if it has it. A refresh
+ * of that date also keeps the selected ranges.
+ */
+function showForecast(loaded, isRefresh) {
   const date = forecast?.days[selected].date;
   forecast = loaded;
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
@@ -730,8 +747,9 @@ function showForecast(loaded) {
       `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
   }
 
+  const isSameDate = forecast.days[selected].date === date;
   for (const chart of CHARTS) {
-    chart.range = null;
+    if (!isRefresh || !isSameDate) chart.range = null;
     fitChart(chart);
   }
   byId("days").replaceChildren(...forecast.days.map(buildDay));
@@ -751,24 +769,32 @@ function buildPage() {
   byId("snow-ratio").textContent = SNOW_RATIO;
   byId("also-likely").textContent = percent(ALSO_LIKELY);
 
+  // Blank days and cards hold the page's shape until the first forecast arrives.
+  byId("days").append(...Array.from({ length: DAYS }, () => document.createElement("span")));
+  byId("forecast").classList.add("loading");
+  byId("forecast").hidden = false;
+
   for (const chart of CHARTS) {
     const card = document.createElement("section");
     card.className = "card";
     card.dataset.key = chart.key;
     const title = document.createElement("h2");
-    const day = document.createElement("span"); // the date, shown in full screen only
-    day.className = "day";
-    title.append(chart.title, day);
+    title.textContent = chart.title;
+    const top = document.createElement("div");
+    top.className = "top";
+    top.append(title, buildStepper());
     const headline = document.createElement("p");
     headline.className = "headline";
     const detail = document.createElement("p");
     detail.className = "detail";
+    if (chart.measurable) detail.textContent = `Chance of measurable ${chart.noun}.`;
     const label =
       `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
       `and hold Shift to select a range.`;
     const clear = document.createElement("button");
     clear.type = "button";
     clear.textContent = "Clear";
+    clear.hidden = true;
     clear.addEventListener("click", () => {
       chart.range = null;
       render();
@@ -789,17 +815,44 @@ function buildPage() {
     full.className = "full-button";
     full.append(icon("enlarge"), icon("shrink"));
     full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
-    card.append(title, headline, detail, space, chart.legend, chart.rangeLine, chart.figures, full);
+    card.append(top, headline, detail, space, chart.legend, chart.rangeLine, chart.figures, full);
     nameFullButton(card);
     byId("charts").append(card);
   }
 }
 
-/** Load the model chosen in the menu. If that fails, say so and show no charts. */
-async function loadModel() {
-  const chosen = () => MODELS[byId("model").selectedIndex];
-  const model = chosen();
-  byId("run").textContent = `Loading the ${model.name} forecast…`;
+/** The date with an arrow on each side, for changing days in full screen. */
+function buildStepper() {
+  const arrow = (name, label, step) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.append(icon(name));
+    button.addEventListener("click", () => selectDay(selected + step));
+    return button;
+  };
+  const date = document.createElement("span");
+  date.setAttribute("aria-live", "polite");
+  const stepper = document.createElement("div");
+  stepper.className = "stepper";
+  stepper.append(arrow("previous", "Previous day", -1), date, arrow("next", "Next day", 1));
+  return stepper;
+}
+
+let loads = 0; // numbers the loads, because only the newest one counts
+let isLoading = false;
+const latest = { tried: 0, loaded: 0, date: "" }; // the last try, and when and on what date one worked
+
+/**
+ * Load the model chosen in the menu. If that fails, say so and show no charts. A refresh
+ * happens quietly, and leaves the page as it is if it fails.
+ */
+async function loadModel(isRefresh = false) {
+  const load = ++loads;
+  const model = MODELS[byId("model").selectedIndex];
+  isLoading = true;
+  if (!isRefresh) byId("run").textContent = `Loading the ${model.name} forecast…`;
 
   let loaded = null;
   try {
@@ -808,17 +861,38 @@ async function loadModel() {
     console.error(error);
   }
   // Someone may have picked another model while this one was loading.
-  if (model !== chosen()) return;
+  if (load !== loads) return;
+
+  isLoading = false;
+  latest.tried = Date.now();
+  if (loaded) Object.assign(latest, { loaded: Date.now(), date: today() });
+  if (!loaded && isRefresh) return;
 
   if (!loaded) setFullScreen(null);
+  byId("forecast").classList.remove("loading");
   byId("forecast").hidden = !loaded;
-  if (loaded) showForecast(loaded);
-  else byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
+  if (loaded) showForecast(loaded, isRefresh);
+  else {
+    latest.loaded = 0;
+    byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
+  }
+}
+
+/** Load the forecast again if it is over an hour old or from an earlier date, or if it failed to load. */
+function refreshIfOld() {
+  const isBusy = document.hidden || isLoading || !byId("tooltip").hidden;
+  const isOld = Date.now() - latest.loaded > OLD || latest.date !== today();
+  if (isBusy || !isOld || Date.now() - latest.tried < RETRY) return;
+  answers.clear();
+  loadModel(true);
 }
 
 buildPage();
 loadModel();
-byId("model").addEventListener("change", loadModel);
+byId("model").addEventListener("change", () => loadModel());
+document.addEventListener("visibilitychange", refreshIfOld); // coming back to the page
+window.addEventListener("pageshow", refreshIfOld); // coming back to it with the back button
+setInterval(refreshIfOld, 60 * 1000);
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement) setFullScreen(null);
 });
