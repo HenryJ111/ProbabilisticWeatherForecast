@@ -54,13 +54,21 @@ let selected = 0;
 
 // ---------- Distributions ----------
 
+/** The members a chart uses on a day, and how much each counts. Only the blend has weights. */
+function usedMembers(day, key) {
+  const weights = day.weights?.[key] ?? day[key].map(() => 1);
+  const isUsed = (_, i) => weights[i] > 0;
+  return { values: day[key].filter(isUsed), weights: weights.filter(isUsed) };
+}
+
 /** Fit every day at once, so each chart's axes can cover all of them and hold still. */
 function fitChart(chart) {
-  const days = forecast.days.map((day) => day[chart.key]);
-  const highest = Math.max(...days.flat());
+  const days = forecast.days.map((day) => usedMembers(day, chart.key));
+  const all = days.flatMap((day) => day.values);
+  const highest = Math.max(...all);
 
   if (chart.measurable) {
-    chart.fits = days.map((values) => fitAmount(values, chart.measurable));
+    chart.fits = days.map((day) => fitAmount(day, chart.measurable));
     chart.marks = chart.fits.map((fit) => {
       if (!fit.chance) return null;
       return { mean: meanOf(fit, 0, highest * 3), median: valueAtChance(fit, 0.5, 0, highest * 3) };
@@ -73,7 +81,7 @@ function fitChart(chart) {
     return;
   }
 
-  const lowest = Math.min(...days.flat());
+  const lowest = Math.min(...all);
   chart.fits = days.map(fitTemperature);
   chart.marks = chart.fits.map((fit) => ({
     mean: meanOf(fit, lowest - 20, highest + 20),
@@ -116,7 +124,7 @@ function drawChart(chart, root) {
   const height = root.clientHeight;
   if (!width) return;
 
-  const values = forecast.days[selected][chart.key];
+  const { values } = usedMembers(forecast.days[selected], chart.key);
   const fit = chart.fits[selected];
   const plot = { left: 36, right: width - 14, top: 12, bottom: height - 40 };
 
@@ -476,16 +484,39 @@ function render() {
       name.scope = "row";
       name.textContent = member;
       row.append(name);
+      for (const { key, digits } of CHARTS) row.insertCell().textContent = day[key][i]?.toFixed(digits) ?? "–";
+      return row;
+    })
+  );
+}
+
+/** The table of what each model adds to the blend, and how its temperatures were adjusted. */
+function showBlend(parts) {
+  const share = (value) => (value ? `${Math.round(value * 100)}%` : "–");
+  const change = (value) => (value === undefined ? "–" : `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(1)}°`);
+  byId("parts").replaceChildren(
+    ...parts.map((part) => {
+      const row = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = part.model;
+      row.append(name);
       const cells = [
-        day.low_f[i].toFixed(1),
-        day.high_f[i].toFixed(1),
-        day.rain_in[i].toFixed(2),
-        day.snow_in[i].toFixed(1),
+        share(part.temperature),
+        share(part.water),
+        part.elevation.toLocaleString("en-US"),
+        change(part.warming),
+        change(part.low_f),
+        change(part.high_f),
       ];
       for (const text of cells) row.insertCell().textContent = text;
       return row;
     })
   );
+  byId("terrain").textContent =
+    `Each model’s smoothed terrain is higher than the ${TOWN.elevation} ft this forecast is for, so all its ` +
+    `temperatures are raised by the average difference for that height. Its lows and highs are then corrected for ` +
+    `how far off they usually were at Hood River’s airport from February to December 2026.`;
 }
 
 /** Put a newly loaded forecast on the page, staying on the same date if it has it. */
@@ -493,7 +524,7 @@ function showForecast(loaded) {
   const date = forecast?.days[selected].date;
   forecast = loaded;
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
-  const { model, run, elevation, warming, members } = forecast;
+  const { model, run, members, parts } = forecast;
 
   const runTime = run?.toLocaleString("en-US", {
     timeZone: TOWN.timeZone,
@@ -503,17 +534,26 @@ function showForecast(loaded) {
     hour: "numeric",
     timeZoneName: "short",
   });
+  const names = new Intl.ListFormat("en-GB").format((parts ?? [forecast]).map((part) => part.model));
   byId("run").textContent =
-    `${members.length}-member ${model} ensemble (Elev ${elevation} ft, adjusted to ${TOWN.elevation} ft)` +
-    (run ? `, run started ${runTime} (${run.toISOString().slice(11, 13)}Z)` : "");
+    (parts
+      ? `${members.length}-member blend of ${names} (adjusted to ${TOWN.elevation} ft)`
+      : `${members.length}-member ${model} ensemble (Elev ${forecast.elevation} ft, adjusted to ${TOWN.elevation} ft)`) +
+    (run ? `, ${parts ? "newest run" : "run"} started ${runTime} (${run.toISOString().slice(11, 13)}Z)` : "");
 
-  byId("model-name").textContent = model;
-  byId("member-count").textContent = members.length;
-  byId("terrain").textContent =
-    `${model}’s smoothed terrain is at ${elevation.toLocaleString("en-US")} ft here, but this forecast is for ` +
-    `${TOWN.elevation} ft. To make up for that, ${warming.toFixed(1)}°F is added to every temperature, the ` +
-    `average difference for that height. The real difference varies. When cold air is trapped in the Gorge, town ` +
-    `can be much colder and snowier than this shows.`;
+  byId("source").textContent = parts
+    ? `The blend combines ${members.length} forecasts from ${names}. Each model runs its forecast many times with ` +
+      `slightly different starting conditions, and the models that do best here count the most.`
+    : `${model} runs the same forecast ${members.length} times with slightly different starting conditions.`;
+  byId("blend").hidden = !parts;
+  if (parts) showBlend(parts);
+  else {
+    byId("terrain").textContent =
+      `${model}’s smoothed terrain is at ${forecast.elevation.toLocaleString("en-US")} ft here, but this forecast ` +
+      `is for ${TOWN.elevation} ft. To make up for that, ${forecast.warming.toFixed(1)}°F is added to every ` +
+      `temperature, the average difference for that height. Nothing else is corrected. In 2026, the single models’ ` +
+      `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
+  }
 
   byId("days").replaceChildren(
     ...forecast.days.map((day, i) => {

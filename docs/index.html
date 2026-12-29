@@ -14,7 +14,7 @@
   <main>
     <header>
       <div>
-        <h1>Hood River, OR Probabilistic Weather Forecast</h1>
+        <h1>Hood River Probabilistic Weather Forecast</h1>
         <p id="run">Loading the latest forecast…</p>
       </div>
       <label>Model <select id="model" autocomplete="off"></select></label>
@@ -43,16 +43,34 @@
         </table>
       </details>
 
-      <section id="notes">
-        <h2>How to read this</h2>
-        <p><span id="model-name"></span> runs the same forecast <span id="member-count"></span> times with slightly different starting conditions. Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them. Apart from the elevation adjustment described below, it is raw model output and has not been checked against past observations.</p>
+      <details id="notes">
+        <summary>How to read this</summary>
+        <p><span id="source"></span> Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them.</p>
         <p>Temperature curves peak at the most likely values, and the scale beside them is the chance per degree. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any. Point at a chart to read the chance at any value, or drag across it to get the chance of landing in a range. On a touch screen, hold one finger where the range starts and place a second finger where it ends. On the rain and snow charts, that chance is how far the curve drops between the two ends.</p>
         <p>The colored lines mark the mean and the median (half the chance lies on each side). For rain and snow, both count dry runs as zero. Temperature charts also mark the peak density, the most likely temperature.</p>
         <p id="terrain"></p>
+        <div id="blend">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Share of temp.</th>
+                <th scope="col">Share of rain, snow</th>
+                <th scope="col">Elev (ft)</th>
+                <th scope="col">Added for elev</th>
+                <th scope="col">Added to lows</th>
+                <th scope="col">Added to highs</th>
+              </tr>
+            </thead>
+            <tbody id="parts"></tbody>
+          </table>
+          <p>The shares come from comparing past forecasts with the airport’s temperatures and a volunteer rain gauge at 512 ft. Too little snow fell to test the snow chances. If a model doesn’t reach the last day, the others make up its share.</p>
+        </div>
+        <p>When cold air is trapped in the Gorge, town can be much colder and snowier than this shows.</p>
         <p>Snow in the model counts as snow here when the adjusted temperature is <span id="all-snow"></span>°F or colder, and as rain when it is <span id="all-rain"></span>°F or warmer, with a mix in between. That cutoff is an estimate, so treat the snow chances as rough. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain is everything else, such as freezing rain.</p>
         <p>Days run from midnight to midnight, and today includes the hours that have already passed. Every other ECMWF run stops after 6 days, so its last days can come from the run before the one shown at the top. While a new run is arriving, some numbers may be newer than the run shown at the top.</p>
-        <p>Forecasts come from <a href="https://www.noaa.gov">NOAA</a> (GEFS), <a href="https://www.ecmwf.int">ECMWF</a> and <a href="https://www.dwd.de">Deutscher Wetterdienst</a> (ICON) through <a href="https://open-meteo.com/">Open-Meteo</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and adjusted for this page. None of them accept liability for errors in the data.</p>
-      </section>
+        <p>Forecasts come from <a href="https://www.noaa.gov">NOAA</a> (GEFS), <a href="https://www.ecmwf.int">ECMWF</a>, <a href="https://www.dwd.de">Deutscher Wetterdienst</a> (ICON) and <a href="https://weather.gc.ca">Environment and Climate Change Canada</a> (GEM) through <a href="https://open-meteo.com/">Open-Meteo</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and adjusted for this page. None of them accept liability for errors in the data.</p>
+      </details>
     </div>
   </main>
   <div id="tooltip" role="status" hidden><strong></strong><span></span></div>

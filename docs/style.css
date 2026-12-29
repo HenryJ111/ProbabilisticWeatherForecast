@@ -421,14 +421,25 @@ tbody th {
 }
 
 #notes {
+  margin-top: 16px;
+}
+
+#notes > :not(summary) {
   max-width: 70ch;
-  margin-top: 32px;
   color: var(--text-secondary);
   font-size: 14px;
 }
 
-#notes h2 {
-  color: var(--text);
+#blend table {
+  font-size: 12px;
+}
+
+#blend thead th {
+  vertical-align: bottom;
+}
+
+#blend tbody th {
+  white-space: nowrap;
 }
 
 #credit {

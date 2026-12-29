@@ -14,17 +14,17 @@ There is no test suite.
 
 ## Files
 
-- `docs/forecast.js`: the model list, the Open-Meteo request, and the elevation and snow adjustments
+- `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, and the blend
 - `docs/distribution.js`: the statistics (smoothing, mean, median, peak)
 - `docs/app.js`: fits the curves, draws the charts, handles hover and drag
 
 ## Open-Meteo
 
-**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20. That is plenty for a visitor, but save responses and reuse them when testing. There is no uptime guarantee.
+**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20, and the blend is roughly 60. The page keeps answers for 10 minutes so that switching models costs nothing. Save responses and reuse them when testing. There is no uptime guarantee.
 
 **Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
-**Members:** a variable has one list per member. The plain name (`precipitation`) is the first and `precipitation_member01` onward are the rest. The first is the control run for GEFS and ECMWF. ICON has no control run.
+**Members:** a variable has one list per member. The plain name (`precipitation`) is the first and `precipitation_member01` onward are the rest. The first is the control run, except for ICON, which has none.
 
 **Hourly values:** all hourly numbers are interpolated from the model's own steps. `temperature_2m_max` and `_min` are the true extremes for ECMWF. For GEFS they equal the 3-hourly temperatures, which made highs up to 1°F lower than GEFS's own maximums.
 
@@ -40,20 +40,50 @@ There is no test suite.
 
 The forecast is for 550 ft (`TOWN.elevation` in `docs/forecast.js`). Downtown is lower, near 160 ft. The page asks for uncorrected data (`elevation=nan`) and makes its own adjustment, because Open-Meteo's has three problems here:
 
-- It assumes GEFS's terrain is 409 m. GEFS's own files say 607 m (1,991 ft), so temperatures come out about 2°F too cold. `terrain` in `MODELS` fixes this.
+- It assumes GEFS's terrain is 409 m. GEFS's own files say 607 m (1,991 ft), so temperatures come out about 2°F too cold. GEM is also off (721 m instead of 820 m). `terrain` in `MODELS` fixes both.
 - It turns all snow to rain once the corrected temperature is above 32°F. One day's chance of measurable snow fell from 97% to 6%.
 - It places these coordinates at 123 m (403 ft) unless told otherwise.
 
-**Temperature:** warmed by 6.5°C per km of height difference: 5.1°F for GEFS, 2.8°F for ECMWF (1,322 ft) and 4.6°F for ICON (1,831 ft).
+**Temperature:** warmed by 6.5°C per km of height difference: 5.1°F for GEFS, 2.8°F for ECMWF (1,322 ft), 3.1°F for ECMWF AI (1,421 ft), 4.6°F for ICON (1,831 ft) and 7.6°F for GEM (2,690 ft).
 
 **Snow:** what the model has as snow stays all snow at 32°F or colder, becomes all rain at 36°F or warmer, and is a mix in between. The midpoint is close to the average 50% point of 1.0°C in [Jennings et al. 2018](https://doi.org/10.1038/s41467-018-03629-7). The straight line between 32 and 36 is our own simplification. Precipitation the model has as rain is never turned to snow.
 
-**Not checked against observations.** The fixed rate is wrong when cold air is trapped in the Gorge, which is often when it snows. Then the page reads too warm and shows too little snow.
+The fixed rate is wrong when cold air is trapped in the Gorge, which is often when it snows. Then the page reads too warm and shows too little snow.
+
+## Blend
+
+`MODELS[0]` combines five ensembles. Every member keeps its own value, and its weight is its model's share divided by the model's number of members. Temperature and rain have separate shares, and snow uses the rain shares.
+
+| Model | Temperature | Rain, snow | Low | High |
+|---|---|---|---|---|
+| ECMWF AI | 65% | 25% | -2.0°F | +0.4°F |
+| ECMWF | 20% | 25% | -1.9°F | +1.4°F |
+| ICON | 15% | 0 | -4.6°F | -0.4°F |
+| GEFS | 0 | 25% | | |
+| GEM | 0 | 25% | | |
+
+**How they were chosen:** forecasts made 1, 3 and 6 days ahead, February to December 2026, were scored against observations. Temperature came from Hood River's airport (4S2, 611 ft, from the Iowa Environmental Mesonet) and rain and snow from a CoCoRaHS station at 512 ft (US1ORHR0010, from ACIS). Open-Meteo's [Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) has ensemble averages and spreads (`<name>_ensemble_mean`), but not members.
+
+**Results** (CRPS averaged over highs and lows, lower is better): GEFS 3.1°F and ECMWF 2.7°F with only the elevation adjustment, and the blend 1.9°F. Most of the gain is from ECMWF AI and the corrections. ECMWF AI alone scores about the same as the blend. Adding GEFS, GEM or NOAA's AI ensemble made temperature worse. GEM lowered the rain error by about 3%.
+
+**Corrections:**
+- They are fixed numbers. Updating them from the last 45 days did no better (1.88 against 1.90°F).
+- They were measured on highs and lows of the hourly `temperature_2m`, so the blend uses that and not `temperature_2m_max` and `_min`.
+- They apply to the daily high and low only. The rain and snow split doesn't use them: on rainy hours with 34-38°F forecast, the four rain models averaged within about 1°F of the airport.
+- The airport may get colder at night than other places at 550 ft.
+
+**Limits:**
+- Snow is untested. The station had two snowy days in 15 months.
+- January was not covered, because the archive starts in late February 2026.
+- The stated ranges are a little too narrow. The 80% range held the observed low 60% of the time 1 day ahead, and 70-80% of the time for highs and for lows further ahead.
+
+**Missing models:** a model that fails to load or doesn't reach a day is left out, and the others make up its share. A day needs at least half of the weight for both temperature and rain, so there is no blend without ECMWF AI.
 
 ## Website
 
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
 - Curves are kernel density estimates (Silverman bandwidth). Rain and snow are smoothed on a cube-root scale, and the curve starts at the share of members with a measurable amount (0.01 in of rain, 0.1 in of snow).
+- Members can have weights (`usedMembers` in `docs/app.js`). With equal weights the curves are the same as without any.
 - Every number on the page except the member table comes from the smoothed curve, so the parts always agree. With GEFS's 31 members, the curve can differ from raw member counts by up to about 10 percentage points.
 - For rain and snow, the mean and median count dry members as zero. Peak density is shown for temperature only: for rain it nearly always sat at 0.01 in, and for snow the peak was often too flat to mean much.
 - Axes are shared across all days so that days can be compared. They are not shared between models.
@@ -71,13 +101,11 @@ These also returned members for Hood River in December 2026:
 
 | Model | `id` | Members | Check first |
 |---|---|---|---|
-| GEM (Canada) | `gem_global` | 21 | Open-Meteo says 721 m, its own files about 820 m |
 | UK Met Office | `ukmo_global_ensemble_20km` | 18 | Share-alike license (CC BY-SA) |
-| ECMWF AI | `ecmwf_aifs025_ensemble` | 51 | 6-hourly |
-| NOAA AI | `ncep_aigefs025` | 31 | 6-hourly; probably the same terrain error as GEFS |
-| Google | `google_weathernext2_ensemble` | 64 | 6-hourly |
+| NOAA AI | `ncep_aigefs025` | 31 | 6-hourly; made the blend's temperatures worse |
+| Google | `google_weathernext2_ensemble` | 64 | 6-hourly; added nothing for temperature once ECMWF AI was in the blend |
 
-6-hourly temperatures miss the warmest part of the day: thinning ECMWF to 6-hourly lowered highs by 2°F on average. RRFS (3 km) is listed but returned nothing, and NBM is a single forecast without percentiles.
+RRFS (3 km) is listed but returned nothing, and NBM is a single forecast without percentiles.
 
 ## Checking changes
 
