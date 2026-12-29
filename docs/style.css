@@ -58,9 +58,40 @@ h2 {
   font-weight: 600;
 }
 
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+}
+
 #run {
-  margin: 4px 0 24px;
+  margin: 4px 0 0;
   color: var(--text-secondary);
+}
+
+header label {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* Phones zoom in on menus with text smaller than 16px. */
+#model {
+  margin-left: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#model:hover {
+  border-color: var(--text-secondary);
 }
 
 /* Day picker */
@@ -108,10 +139,10 @@ h2 {
 }
 
 /* Side-by-side cards share row heights, so their charts line up even when the text
-   above them wraps differently. The 8 rows are the most parts a card can have. */
+   above them wraps differently. The 7 rows are the most parts a card can have. */
 .card {
   display: grid;
-  grid-row: span 8;
+  grid-row: span 7;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -135,21 +166,20 @@ h2 {
   font-size: 14px;
 }
 
-.caption {
-  margin: 0 0 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
 .card svg {
   display: block;
   width: 100%;
-  height: 210px;
+  height: 226px;
   border-radius: 4px;
   cursor: crosshair;
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* The chart itself handles every touch, since the shapes in it are redrawn as you move. */
+.card svg * {
+  pointer-events: none;
 }
 
 /* Browsers outline a clicked chart by default. Only keyboard users need that. */
@@ -395,6 +425,10 @@ tbody th {
 
 #notes h2 {
   color: var(--text);
+}
+
+#notes a {
+  color: inherit;
 }
 
 #notes p {

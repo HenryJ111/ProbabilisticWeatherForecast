@@ -1,6 +1,10 @@
 "use strict";
 
-const DATA_URL = "data/gefs.json";
+// The choices in the model menu, first one shown first. Every file has the same layout.
+const MODELS = [
+  { name: "GEFS", file: "data/gefs.json" },
+  { name: "ECMWF", file: "data/ecmwf.json" },
+];
 
 // `side` is the direction people ask about: highs "or warmer", lows "or colder".
 // `measurable` is the smallest amount, in inches, that counts as rain or snow.
@@ -44,8 +48,9 @@ const marksFor = (chart) => MARKS.filter((mark) => !(chart.measurable && mark.te
 
 const byId = (id) => document.getElementById(id);
 
+/** Chances below 0.1% count as zero, since only the smoothing puts them there. */
 function percent(share) {
-  if (share > 0 && share < 0.005) return "<1%";
+  if (share >= 0.001 && share < 0.005) return "<1%";
   if (share < 1 && share > 0.995) return ">99%";
   return `${Math.round(share * 100)}%`;
 }
@@ -119,7 +124,7 @@ function drawChart(chart, root) {
 
   const values = forecast.days[selected][chart.key];
   const fit = chart.fits[selected];
-  const plot = { left: 36, right: width - 14, top: 12, bottom: height - 24 };
+  const plot = { left: 36, right: width - 14, top: 12, bottom: height - 40 };
 
   // Horizontal axis: the smallest step whose labels fit side by side.
   const spaces = (plot.right - plot.left) / 32;
@@ -145,9 +150,10 @@ function drawChart(chart, root) {
   const decimals = (String(xStep).split(".")[1] ?? "").length;
   for (let i = 0; xFrom + i * xStep <= xTo + 1e-9; i++) {
     const value = xFrom + i * xStep;
-    const text = chart.measurable ? value.toFixed(decimals) : `${value}°`;
-    parts.push(svg("text", { x: x(value), y: height - 6, "text-anchor": "middle" }, text));
+    parts.push(svg("text", { x: x(value), y: height - 22, "text-anchor": "middle" }, value.toFixed(decimals)));
   }
+  const center = { x: (plot.left + plot.right) / 2, y: height - 5, "text-anchor": "middle" };
+  parts.push(svg("text", center, chart.measurable ? "in" : "°F"));
 
   const start = chart.measurable ?? xFrom;
   const trace = (from, to) => {
@@ -188,8 +194,8 @@ function drawChart(chart, root) {
 
 /**
  * Reads chances off a chart. Pointing at it, or using the arrow keys, gives the chance
- * at one value. Dragging, or holding Shift with the arrow keys, gives the chance of a
- * range, which stays selected until it is cleared, even when the day changes.
+ * at one value. Dragging, using two fingers, or holding Shift with the arrow keys gives
+ * the chance of a range, which stays selected until it is cleared or another day is chosen.
  */
 function addReader(chart, root, view) {
   const { fit, plot, x, y, xFrom, xTo, start, curve, areaPath } = view;
@@ -251,34 +257,85 @@ function addReader(chart, root, view) {
   root.setAttribute("aria-valuetext", readOut(chart, fit, position).join(" "));
   drawRange();
 
-  let press = null;
-  const follow = (event) => {
+  const valueAt = (event) => {
     const across = (event.clientX - root.getBoundingClientRect().left - plot.left) / (plot.right - plot.left);
-    position = snap(xFrom + across * (xTo - xFrom));
+    return snap(xFrom + across * (xTo - xFrom));
   };
+
+  // A mouse or pen selects a range by dragging. On a touch screen one finger only reads
+  // values, and adding a second finger selects the range between the two.
+  let press = null;
+  const isPressing = (event) => event.pointerId === press.first || event.pointerId === press.second;
   root.onpointerdown = (event) => {
     if (event.button !== 0) return;
-    follow(event);
-    press = { anchor: position, clientX: event.clientX, earlier: chart.range, dragging: false };
+    if (press) {
+      if (!press.touch || press.second !== null) return;
+      press.second = event.pointerId;
+      press.done = false;
+    } else {
+      press = {
+        first: event.pointerId,
+        second: null,
+        touch: event.pointerType === "touch",
+        anchor: valueAt(event),
+        clientX: event.clientX,
+        moved: false,
+        done: false,
+        earlier: chart.range,
+      };
+    }
     root.setPointerCapture(event.pointerId);
-    showPoint();
+    position = valueAt(event);
+    if (press.second === null) showPoint();
+    else selectFrom(press.anchor);
   };
   root.onpointermove = (event) => {
-    follow(event);
+    const value = valueAt(event);
+    if (!press) {
+      position = value;
+      showPoint();
+      return;
+    }
+    if (press.done || !isPressing(event)) return;
     // A few pixels of movement separate a drag from an unsteady click.
-    if (press && Math.abs(event.clientX - press.clientX) > 4) press.dragging = true;
-    if (press?.dragging) selectFrom(press.anchor);
+    if (Math.abs(event.clientX - press.clientX) > 4) press.moved = true;
+
+    // The first finger holds the start of the range, and the other pointer the end.
+    if (press.touch && event.pointerId === press.first) press.anchor = value;
+    if (press.second === null || event.pointerId === press.second) position = value;
+
+    const selecting = press.touch ? press.second !== null : press.moved;
+    if (selecting) selectFrom(press.anchor);
     else showPoint();
   };
-  root.onpointerup = () => {
-    if (!press) return;
-    if (press.dragging) {
+  root.onpointerup = (event) => {
+    if (!press || !isPressing(event)) return;
+    if (press.second !== null) {
+      // One of two fingers lifted. Keep the range, whatever the other finger does next.
+      if (event.pointerId === press.first) {
+        press.first = press.second;
+        press.anchor = position;
+      }
+      press.second = null;
+      press.done = true;
+      press.earlier = chart.range;
+      hide();
+      return;
+    }
+    if (press.done || press.moved) {
       hide();
     } else {
       chart.range = null;
       drawRange();
     }
     press = null;
+  };
+  // Stop two fingers from scrolling the page, and a finger held still from opening a menu.
+  root.ontouchmove = (event) => {
+    if (press?.second != null && event.cancelable) event.preventDefault();
+  };
+  root.oncontextmenu = (event) => {
+    if (press?.touch) event.preventDefault();
   };
   // The browser cancels the press when a touch turns out to be a page scroll.
   root.onpointercancel = () => {
@@ -298,6 +355,7 @@ function addReader(chart, root, view) {
       keyAnchor = null;
       chart.range = null;
       drawRange();
+      hide();
       return;
     }
     const direction = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
@@ -357,7 +415,9 @@ function showRange(chart, fit) {
   button.hidden = !chart.range;
   if (!chart.range) {
     const isEmpty = chart.measurable && !fit.chance;
-    text.textContent = isEmpty ? "" : "Drag to get the chance of a range.";
+    const isTouch = matchMedia("(pointer: coarse)").matches;
+    const hint = isTouch ? "Use two fingers to select a range." : "Drag to get the chance of a range.";
+    text.textContent = isEmpty ? "" : hint;
     return;
   }
   const [chance, detail] = readRange(chart, fit);
@@ -434,7 +494,11 @@ function render() {
   );
 }
 
-function buildPage() {
+/** Put a newly loaded forecast on the page, staying on the same date if it has it. */
+function showForecast(loaded) {
+  const date = forecast?.days[selected].date;
+  forecast = loaded;
+  selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
   const { location, grid_point: grid, members, snow_ratio: snowRatio } = forecast;
 
   const runTime = new Date(forecast.run).toLocaleString("en-US", {
@@ -448,6 +512,7 @@ function buildPage() {
   byId("run").textContent =
     `${members.length}-member ${forecast.model} ensemble, run started ${runTime} (${forecast.run.slice(11, 13)}Z)`;
 
+  byId("model-name").textContent = forecast.model;
   byId("member-count").textContent = members.length;
   byId("snow-ratio").textContent = snowRatio;
   byId("terrain").textContent =
@@ -456,19 +521,33 @@ function buildPage() {
     `${location.elevation_ft} ft. Expect temperatures to usually read too cold and snowfall too high. ` +
     `No correction is applied yet.`;
 
-  forecast.days.forEach((day, i) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = formatDate(day.date, { weekday: "short", month: "short", day: "numeric" });
-    button.addEventListener("click", () => {
-      selected = i;
-      render();
-    });
-    byId("days").append(button);
-  });
+  byId("days").replaceChildren(
+    ...forecast.days.map((day, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = formatDate(day.date, { weekday: "short", month: "short", day: "numeric" });
+      button.addEventListener("click", () => {
+        if (i === selected) return;
+        selected = i;
+        for (const chart of CHARTS) chart.range = null;
+        render();
+      });
+      return button;
+    })
+  );
 
   for (const chart of CHARTS) {
+    chart.range = null;
     fitChart(chart);
+  }
+  render();
+}
+
+/** The parts of the page that stay the same whichever model is shown. */
+function buildPage() {
+  byId("model").append(...MODELS.map(({ name }) => new Option(name)));
+
+  for (const chart of CHARTS) {
     const card = document.createElement("section");
     card.className = "card";
     const title = document.createElement("h2");
@@ -477,9 +556,6 @@ function buildPage() {
     headline.className = "headline";
     const detail = document.createElement("p");
     detail.className = "detail";
-    const caption = document.createElement("p");
-    caption.className = "caption";
-    caption.textContent = chart.measurable ? "Chance of at least this many inches" : "Chance per degree";
     const label =
       `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
       `and hold Shift to select a range.`;
@@ -496,30 +572,40 @@ function buildPage() {
     chart.legend = document.createElement("div");
     chart.legend.className = "legend";
     const plot = svg("svg", { role: "slider", "aria-label": label });
-    card.append(title, headline, detail, caption, plot, chart.legend, chart.rangeLine);
+    card.append(title, headline, detail, plot, chart.legend, chart.rangeLine);
     if (chart.thresholds) {
       chart.thresholdTable = buildThresholds(chart);
       card.append(chart.thresholdTable);
     }
     byId("charts").append(card);
   }
-
-  byId("forecast").hidden = false;
-  render();
-  window.addEventListener("resize", render);
 }
 
-async function start() {
+/** Load the model chosen in the menu. If that fails, say so and show no charts. */
+async function loadModel() {
+  const chosen = () => MODELS[byId("model").selectedIndex];
+  const model = chosen();
+  byId("run").textContent = `Loading the ${model.name} forecast…`;
+
+  let loaded = null;
   try {
-    const response = await fetch(DATA_URL, { cache: "no-cache" });
+    const response = await fetch(model.file, { cache: "no-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    forecast = await response.json();
+    loaded = await response.json();
   } catch (error) {
     console.error(error);
-    byId("run").textContent = "The forecast data could not be loaded. Try refreshing the page.";
-    return;
   }
-  buildPage();
+  // Someone may have picked another model while this one was loading.
+  if (model !== chosen()) return;
+
+  byId("forecast").hidden = !loaded;
+  if (loaded) showForecast(loaded);
+  else byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
 }
 
-start();
+buildPage();
+loadModel();
+byId("model").addEventListener("change", loadModel);
+window.addEventListener("resize", () => {
+  if (forecast) render();
+});

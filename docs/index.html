@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hood River Probability Forecast</title>
-  <meta name="description" content="Probability distributions for temperature, rain and snow in Hood River, OR, from the GEFS ensemble.">
+  <meta name="description" content="Probability distributions for temperature, rain and snow in Hood River, OR, from weather model ensembles.">
   <link rel="stylesheet" href="style.css">
   <script src="distribution.js" defer></script>
   <script src="app.js" defer></script>
@@ -12,8 +12,11 @@
 <body>
   <main>
     <header>
-      <h1>Hood River, OR</h1>
-      <p id="run">Loading the latest forecast…</p>
+      <div>
+        <h1>Hood River, OR</h1>
+        <p id="run">Loading the latest forecast…</p>
+      </div>
+      <label>Model <select id="model" autocomplete="off"></select></label>
     </header>
 
     <div id="forecast" hidden>
@@ -39,11 +42,12 @@
 
       <section id="notes">
         <h2>How to read this</h2>
-        <p>GEFS runs the same forecast <span id="member-count"></span> times with slightly different starting conditions. Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them. It is raw model output and has not been adjusted against past observations.</p>
-        <p>Temperature curves peak at the most likely values. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any. Point at a chart to read the chance at any value, or drag across it to get the chance of landing in a range. On the rain and snow charts, that chance is how far the curve drops between the two ends.</p>
+        <p><span id="model-name"></span> runs the same forecast <span id="member-count"></span> times with slightly different starting conditions. Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them. It is raw model output and has not been adjusted against past observations.</p>
+        <p>Temperature curves peak at the most likely values, and the scale beside them is the chance per degree. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any. Point at a chart to read the chance at any value, or drag across it to get the chance of landing in a range. On a touch screen, hold one finger where the range starts and place a second finger where it ends. On the rain and snow charts, that chance is how far the curve drops between the two ends.</p>
         <p>The colored lines mark the mean and the median (half the chance lies on each side). For rain and snow, both count dry runs as zero. Temperature charts also mark the peak density, the most likely temperature.</p>
         <p id="terrain"></p>
-        <p>Days run from 10 PM to 10 PM Pacific Standard Time (11 PM to 11 PM in summer), the closest fit to a calendar day in the model’s 6-hour steps. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain includes freezing rain and sleet.</p>
+        <p>Days run from 10 PM to 10 PM Pacific Standard Time (11 PM to 11 PM in summer), the closest fit to a calendar day in the model’s 6-hour steps. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain is anything the model doesn’t count as snow, such as freezing rain.</p>
+        <p>GEFS data comes from <a href="https://www.noaa.gov">NOAA</a>. ECMWF data is © European Centre for Medium-Range Weather Forecasts (<a href="https://www.ecmwf.int">ECMWF</a>), used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and processed for this page. ECMWF accepts no liability for any error or omission in the data.</p>
       </section>
     </div>
   </main>

@@ -9,23 +9,16 @@ combines the 6-hour windows into daily high, low, rainfall and snowfall.
 """
 
 import argparse
-import json
-import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# Herbie prints emoji, which crashes on the default Windows console encoding.
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+from common import DATA, LOCATION, SNOW_RATIO, first_day_offset, save_forecast, to_fahrenheit
 
-import eccodes  # noqa: E402
-from herbie import Herbie  # noqa: E402
-
-LOCATION = {"name": "Hood River, OR", "lat": 45.7054, "lon": -121.5215, "elevation_ft": 160}
-OUTPUT = Path(__file__).resolve().parent.parent / "docs" / "data" / "gefs.json"
+import eccodes
+from herbie import Herbie
 
 MEMBERS = range(31)  # 0 is the control run, 1-30 are the perturbed members
 PRODUCT = "atmos.25"  # 0.25 degree surface fields, available out to 240 hours
@@ -35,12 +28,6 @@ SOURCES = ["aws", "google", "nomads"]
 VARIABLES = {"tmax", "tmin", "tp", "csnow"}
 SEARCH = r":(?:TMAX|TMIN):2 m above ground:|:(?:APCP|CSNOW):surface:"
 
-# A forecast "day" is 06Z to 06Z, which is 10 PM to 10 PM PST (11 PM to 11 PM
-# PDT). It is the closest match to a local calendar day that the model's 6-hour
-# windows allow.
-DAY_START_UTC = 6
-
-SNOW_RATIO = 10  # inches of snow per inch of liquid
 MM_PER_INCH = 25.4
 
 PROCESSES = 4  # GRIB decoding is CPU work
@@ -133,11 +120,6 @@ def fetch_grid_point(run):
     }
 
 
-def first_day_offset(run):
-    """Hours from the start of the run to the start of its first full day."""
-    return (DAY_START_UTC - run.hour) % 24
-
-
 def find_latest_run(days):
     """Return the newest run for which every member has reached the last lead time."""
     now = datetime.now(timezone.utc)
@@ -157,10 +139,6 @@ def find_latest_run(days):
             if all(pool.map(is_ready, MEMBERS)):
                 return run
     raise RuntimeError("No complete GEFS run found in the last 48 hours")
-
-
-def to_fahrenheit(kelvin):
-    return (kelvin - 273.15) * 9 / 5 + 32
 
 
 def summarize_day(run, start, lead_times):
@@ -189,7 +167,7 @@ def summarize_day(run, start, lead_times):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--days", type=int, default=7, choices=range(1, 10), metavar="1-9")
-    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--output", type=Path, default=DATA / "gefs.json")
     args = parser.parse_args()
 
     started = time.time()
@@ -211,21 +189,8 @@ def main():
             pool.shutdown(cancel_futures=True)
             raise
 
-    forecast = {
-        "model": "GEFS",
-        "run": f"{run:%Y-%m-%dT%H:%MZ}",
-        "generated": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%MZ}",
-        "location": LOCATION,
-        "grid_point": fetch_grid_point(run),
-        "snow_ratio": SNOW_RATIO,
-        "members": list(MEMBERS),
-        "days": [
-            summarize_day(run, offset + 24 * day, lead_times) for day in range(args.days)
-        ],
-    }
-
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(forecast) + "\n", encoding="utf-8")
+    days = [summarize_day(run, offset + 24 * day, lead_times) for day in range(args.days)]
+    save_forecast(args.output, "GEFS", run, fetch_grid_point(run), MEMBERS, days)
     print(f"Saved {args.output} in {time.time() - started:.0f}s")
 
 
