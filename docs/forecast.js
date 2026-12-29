@@ -12,7 +12,8 @@ const MODELS = [
   { name: "ICON", id: "dwd_icon_global_eps", updates: "dwd_icon_eps", hasControl: false },
 ];
 
-const TOWN = { latitude: 45.7054, longitude: -121.5215, elevation: 160, timeZone: "America/Los_Angeles" };
+// The forecast is for this height in feet. Downtown is lower, near 160 ft.
+const TOWN = { latitude: 45.7054, longitude: -121.5215, elevation: 550, timeZone: "America/Los_Angeles" };
 const DAYS = 8; // today and the week after it
 
 // How much colder it usually is higher up: 6.5°C per km, in °F per foot.
@@ -29,7 +30,7 @@ const API = "https://ensemble-api.open-meteo.com";
 const HOURLY = ["temperature_2m", "temperature_2m_max", "temperature_2m_min", "precipitation", "snowfall"];
 
 async function fetchJson(url) {
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: "no-cache" }); // browsers may otherwise reuse an old run time
   if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
   return response.json();
 }

@@ -4,7 +4,7 @@ A simple website that pulls data from major weather models to generate weather p
 
 It covers Hood River, OR, using three ensembles: GEFS (31 members), ECMWF (51 members) and ICON (40 members). A menu on the page switches between them.
 
-The page gets the latest forecasts from [Open-Meteo](https://open-meteo.com/) each time it loads and adjusts them to the town's elevation, so there is nothing to download or update.
+The page gets the latest forecasts from [Open-Meteo](https://open-meteo.com/) each time it loads and adjusts them to 550 ft above sea level, so there is nothing to download or update.
 
 ## Run it locally
 

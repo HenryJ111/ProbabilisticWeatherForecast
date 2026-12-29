@@ -510,7 +510,7 @@ function showForecast(loaded) {
   byId("model-name").textContent = model;
   byId("member-count").textContent = members.length;
   byId("terrain").textContent =
-    `${model}’s smoothed terrain puts town at ${elevation.toLocaleString("en-US")} ft, but it’s near ` +
+    `${model}’s smoothed terrain is at ${elevation.toLocaleString("en-US")} ft here, but this forecast is for ` +
     `${TOWN.elevation} ft. To make up for that, ${warming.toFixed(1)}°F is added to every temperature, the ` +
     `average difference for that height. The real difference varies. When cold air is trapped in the Gorge, town ` +
     `can be much colder and snowier than this shows.`;

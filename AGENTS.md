@@ -20,7 +20,7 @@ There is no test suite.
 
 ## Open-Meteo
 
-**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 10,000 calls a day per visitor's IP address. Several requests at once can be refused; 3 at a time worked. There is no uptime guarantee.
+**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20. That is plenty for a visitor, but save responses and reuse them when testing. There is no uptime guarantee.
 
 **Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
@@ -34,17 +34,17 @@ There is no test suite.
 
 **Run times:** these come from `/data/<name>/static/meta.json`, where ICON has a different name (`updates` in `MODELS`). The page still works if that request fails.
 
-**Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before.
+**Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before. While a new run is arriving, Open-Meteo replaces the numbers as they come in but updates the run time only at the end, so the page can show newer numbers than its label says.
 
 ## Elevation adjustment
 
-Town is at 160 ft. The page asks for uncorrected data (`elevation=nan`) and makes its own adjustment, because Open-Meteo's has three problems here:
+The forecast is for 550 ft (`TOWN.elevation` in `docs/forecast.js`). Downtown is lower, near 160 ft. The page asks for uncorrected data (`elevation=nan`) and makes its own adjustment, because Open-Meteo's has three problems here:
 
 - It assumes GEFS's terrain is 409 m. GEFS's own files say 607 m (1,991 ft), so temperatures come out about 2°F too cold. `terrain` in `MODELS` fixes this.
 - It turns all snow to rain once the corrected temperature is above 32°F. One day's chance of measurable snow fell from 97% to 6%.
 - It places these coordinates at 123 m (403 ft) unless told otherwise.
 
-**Temperature:** warmed by 6.5°C per km of height difference: 6.5°F for GEFS, 4.1°F for ECMWF (1,322 ft) and 6.0°F for ICON (1,831 ft).
+**Temperature:** warmed by 6.5°C per km of height difference: 5.1°F for GEFS, 2.8°F for ECMWF (1,322 ft) and 4.6°F for ICON (1,831 ft).
 
 **Snow:** what the model has as snow stays all snow at 32°F or colder, becomes all rain at 36°F or warmer, and is a mix in between. The midpoint is close to the average 50% point of 1.0°C in [Jennings et al. 2018](https://doi.org/10.1038/s41467-018-03629-7). The straight line between 32 and 36 is our own simplification. Precipitation the model has as rain is never turned to snow.
 
