@@ -42,6 +42,10 @@ const ALL_SNOW = 32;
 const ALL_RAIN = 36;
 const SNOW_RATIO = 10; // inches of snow per inch of water
 
+// The first inches of each day's snow, which are left out. Light snow tends to melt as it
+// lands or before anyone measures it, so counting it made snowy days look far too likely.
+const LOST_SNOW = 0.2;
+
 // When the blend's corrections for lows and highs apply in full. In between, the hourly
 // temperatures get a mix of the two.
 const USUAL_LOW = 7; // AM
@@ -250,7 +254,7 @@ function summarizeDay(member, midnight, warming) {
   let frozen = 0; // the part of it that falls as snow
   const inches = () => ({
     rain: Math.max(0, water - frozen) / 25.4,
-    snow: (Math.max(0, frozen) / 25.4) * SNOW_RATIO,
+    snow: Math.max(0, (frozen / 25.4) * SNOW_RATIO - LOST_SNOW),
   });
   const first = member.temperature_2m[midnight] ?? member.temperature_2m[midnight + 1];
   const course = { temperature: [first + warming], rain: [0], snow: [0] };

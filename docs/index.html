@@ -108,11 +108,12 @@
             </thead>
             <tbody id="parts"></tbody>
           </table>
-          <p>The shares come from comparing past forecasts with the airport’s temperatures and a volunteer rain gauge at 512 ft. Too little snow fell to test the snow chances. If a model doesn’t reach the last day, the others make up its share.</p>
+          <p>The shares come from comparing past forecasts with the airport’s temperatures and a volunteer rain gauge at 512 ft. If a model doesn’t reach the last day, the others make up its share.</p>
           <p>For the hourly temperatures in the timeline, the correction moves through the day from the one for lows at <span id="usual-low"></span> to the one for highs at <span id="usual-high"></span>, and back. A line can miss a day’s exact low or high by a degree or two.</p>
         </div>
         <p>When cold air is trapped in the Gorge, town can be much colder and snowier than this shows.</p>
-        <p>Snow in the model counts as snow here when the adjusted temperature is <span id="all-snow"></span>°F or colder, and as rain when it is <span id="all-rain"></span>°F or warmer, with a mix in between. That cutoff is an estimate, so treat the snow chances as rough. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain is everything else, such as freezing rain.</p>
+        <p>Snow in the model counts as snow here when the adjusted temperature is <span id="all-snow"></span>°F or colder, and as rain when it is <span id="all-rain"></span>°F or warmer, with a mix in between. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. The first <span id="lost-snow"></span> inch of each day’s snow is left out, because light snow tends to melt before anyone can measure it. Rain is everything else, such as freezing rain.</p>
+        <p>These snow rules were checked against local snow gauges for the winters since 2020, but only with GEFS and ECMWF. The snow chances of the other models are untested.</p>
         <p>Forecasts come from <a href="https://www.noaa.gov">NOAA</a> (GEFS), <a href="https://www.ecmwf.int">ECMWF</a>, <a href="https://www.dwd.de">Deutscher Wetterdienst</a> (ICON) and <a href="https://weather.gc.ca">Environment and Climate Change Canada</a> (GEM) through <a href="https://open-meteo.com/">Open-Meteo</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and adjusted for this page. None of them accept liability for errors in the data.</p>
       </details>
 

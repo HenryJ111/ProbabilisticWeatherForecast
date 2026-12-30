@@ -58,7 +58,7 @@ The forecast is for 550 ft (`TOWN.elevation` in `docs/forecast.js`). Downtown is
 
 **Temperature:** warmed by 6.5°C per km of height difference: 5.1°F for GEFS, 2.8°F for ECMWF (1,322 ft), 3.1°F for ECMWF AI (1,421 ft), 4.6°F for ICON (1,831 ft) and 7.6°F for GEM (2,690 ft).
 
-**Snow:** what the model has as snow stays all snow at 32°F or colder, becomes all rain at 36°F or warmer, and is a mix in between. The midpoint is close to the average 50% point of 1.0°C in [Jennings et al. 2018](https://doi.org/10.1038/s41467-018-03629-7). The straight line between 32 and 36 is our own simplification. Precipitation the model has as rain is never turned to snow.
+**Snow:** what the model has as snow stays all snow at 32°F or colder, becomes all rain at 36°F or warmer, and is a mix in between. The midpoint is close to the average 50% point of 1.0°C in [Jennings et al. 2018](https://doi.org/10.1038/s41467-018-03629-7). The straight line between 32 and 36 is our own simplification, and it held up in the snow test below. Precipitation the model has as rain is never turned to snow. The first 0.2 in of each day's snow is left out (`LOST_SNOW`), and isn't counted as rain either: that would make rain look likely on cold, snowy days.
 
 The fixed rate is wrong when cold air is trapped in the Gorge, which is often when it snows. Then the page reads too warm and shows too little snow.
 
@@ -85,9 +85,16 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 - They apply to temperatures only. The rain and snow split doesn't use them: on rainy hours with 34-38°F forecast, the four rain models averaged within about 1°F of the airport.
 - The airport may get colder at night than other places at 550 ft.
 
+**Snow test:** GEFS and ECMWF members from November to March, 1, 3 and 6 days ahead, were scored against three CoCoRaHS gauges at 512 to 583 ft (US1ORHR0007, 0009 and 0010): 894 days since November 2020, 69 with measurable snow. Each choice was scored on winters it wasn't made from.
+- The chance of measurable snow was far too high. When it said about 62%, it snowed 29% of the time. A little snow mixed into rain at 34 or 35°F counted in nearly every member. Leaving out the first 0.2 in cut that error by about 20%, and helped in every winter, at every gauge and for both models. The errors for 1 in or more and 3 in or more changed by 4% at most.
+- No other line beat 32 to 36°F for both models, and equal shares of the two scored best for snow.
+- Gauges had about 13 in of snow per inch of water below 30°F and 4 to 7 near freezing, but using that instead of 10:1 didn't improve the forecasts.
+- GEFS had 35-49% too much rain and melted snow, and ECMWF 31-36%. The blend's total was still about right in 2026 (1.0 to 1.1 times the measured rain), because GEM reads half: Open-Meteo uses its grid point at 45.5°N, in the rain shadow. So don't scale the wet models down without also changing GEM. Correcting each model didn't improve the blend's average rain.
+- ECMWF's snow came from its precipitation type, because its older files have no snowfall amounts.
+
 **Limits:**
-- Snow is untested. The station had two snowy days in 15 months.
-- January was not covered, because the archive starts in late February 2026.
+- Snow is untested for ECMWF AI and GEM, which are half of the snow forecast. ECMWF AI's ensemble only goes back to July 2025, and GEM's past forecasts need an ECMWF account.
+- January was not covered when the corrections were chosen, because the archive starts in late February 2026. Single forecasts of the same three models show the corrected blend about 1°F too cold for lows and 1°F too warm for highs in January 2026.
 - The stated ranges are too narrow, most of all for the next day's low. The 80% range held the observed low 60% of the time 1 day ahead, and 70-80% of the time for highs and for lows further ahead.
 
 **Missing models:** a model that fails to load or doesn't reach a day is left out, and the others make up its share. A day needs at least half of the weight for both temperature and rain, so there is no blend without ECMWF AI.

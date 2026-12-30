@@ -908,6 +908,7 @@ function buildPage() {
   byId("all-snow").textContent = ALL_SNOW;
   byId("all-rain").textContent = ALL_RAIN;
   byId("snow-ratio").textContent = SNOW_RATIO;
+  byId("lost-snow").textContent = LOST_SNOW;
   byId("also-likely").textContent = percent(ALSO_LIKELY);
   byId("usual-low").textContent = `${USUAL_LOW} AM`;
   byId("usual-high").textContent = `${USUAL_HIGH - 12} PM`;
