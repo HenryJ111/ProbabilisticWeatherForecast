@@ -101,7 +101,7 @@ header {
   font-size: 14px;
 }
 
-/* Holds the line's place until the run time is known. */
+/* Holds the line's place until the update time is known. */
 #run:empty::before {
   content: "\00a0";
 }
@@ -1082,7 +1082,7 @@ details + details {
   font-size: 14px;
 }
 
-#blend table {
+.notes table {
   font-size: 12px;
 }
 
@@ -1113,8 +1113,17 @@ details + details {
 }
 
 @media (max-width: 340px) {
+  #run {
+    font-size: 13px;
+  }
+
   details {
     padding: 16px 12px;
+  }
+
+  .notes table {
+    font-size: 11px;
+    letter-spacing: -0.03em;
   }
 
   #blend tbody th {

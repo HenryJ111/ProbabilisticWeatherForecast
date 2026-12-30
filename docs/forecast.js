@@ -77,16 +77,19 @@ function fetchForecast(choice) {
 }
 
 /**
- * When the newest run of each model behind a choice in the menu started, by model name.
- * Models whose run time can't be loaded are left out.
+ * When the newest run of each model behind a choice in the menu started, and when Open-Meteo
+ * had it ready, by model name. Models whose times can't be loaded are left out.
  */
 async function fetchRuns(choice) {
   const models = choice.parts ? choice.parts.map((part) => findModel(part.model)) : [choice];
   const runs = {};
   await Promise.allSettled(
     models.map(async ({ name, id, updates }) => {
-      const { last_run_initialisation_time: start } = await fetchJson(`${API}/data/${updates ?? id}/static/meta.json`);
-      runs[name] = new Date(start * 1000);
+      const times = await fetchJson(`${API}/data/${updates ?? id}/static/meta.json`);
+      runs[name] = {
+        started: new Date(times.last_run_initialisation_time * 1000),
+        arrived: new Date(times.last_run_availability_time * 1000),
+      };
     })
   );
   return runs;

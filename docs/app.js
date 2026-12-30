@@ -839,23 +839,34 @@ function showBlend(parts) {
     `how far off they usually were at Hood River’s airport from February to December 2026.`;
 }
 
-/** Say which run the forecast is from: briefly at the top of the page, and in full in the notes. */
+/** Say when new data last arrived at the top of the page, and list each model's run in the notes. */
 function showRun(runs) {
   const { parts } = forecast;
-  const starts = (parts ?? [forecast]).map((part) => runs[part.model]).filter(Boolean);
-  const run = starts.length ? new Date(Math.max(...starts)) : null;
-  const runTime = (options) => run.toLocaleString("en-US", { timeZone: TOWN.timeZone, hour: "numeric", ...options });
+  const models = (parts ?? [forecast]).map((part) => part.model);
+  const format = (time, options) =>
+    time.toLocaleString("en-US", { timeZone: TOWN.timeZone, weekday: "short", hour: "numeric", ...options });
+  const arrival = (time) => format(time, { minute: "2-digit" });
+  const arrivals = models.filter((model) => runs[model]).map((model) => runs[model].arrived);
 
   const about = [];
   if (!parts) about.push(`Model elev ${forecast.elevation.toLocaleString("en-US")} ft`);
   else if (parts.length < MODELS[0].parts.length) about.push(`${parts.length} of ${MODELS[0].parts.length} models`);
-  if (run) about.push(`Run from ${runTime({ weekday: "short" })}`);
+  if (arrivals.length) about.push(`Updated ${arrival(new Date(Math.max(...arrivals)))}`);
   byId("run").textContent = about.join(" · ");
-  byId("run-details").textContent = run
-    ? `The ${parts ? "newest run in the blend" : "run shown"} started ` +
-      `${runTime({ weekday: "short", month: "short", day: "numeric", timeZoneName: "short" })} ` +
-      `(${run.toISOString().slice(11, 13)}Z). `
-    : "";
+
+  byId("runs").replaceChildren(
+    ...models.map((model) => {
+      const run = runs[model];
+      const row = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = model;
+      row.append(name);
+      row.insertCell().textContent = run ? `${format(run.started)} (${run.started.toISOString().slice(11, 13)}Z)` : "–";
+      row.insertCell().textContent = run ? arrival(run.arrived) : "–";
+      return row;
+    })
+  );
 }
 
 /** Put a newly loaded forecast on the page, staying on the same date if it has it. */

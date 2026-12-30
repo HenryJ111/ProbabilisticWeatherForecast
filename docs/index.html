@@ -81,7 +81,17 @@
       <details class="notes">
         <summary>Model information</summary>
         <p id="source"></p>
-        <p><span id="run-details"></span>Every other ECMWF run stops after 6 days, so its last days can come from the run before the one shown at the top. While a new run is arriving, some numbers may be newer than the run shown at the top.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Model</th>
+              <th scope="col">Run started</th>
+              <th scope="col">Arrived</th>
+            </tr>
+          </thead>
+          <tbody id="runs"></tbody>
+        </table>
+        <p>The time at the top is when new data last arrived, several hours after the model’s run started. Times are for Hood River. Every other ECMWF run stops after 6 days, so its last days can come from the run before. While a new run is arriving, some numbers may already be newer than the update time.</p>
         <p id="terrain"></p>
         <div id="blend">
           <table>
