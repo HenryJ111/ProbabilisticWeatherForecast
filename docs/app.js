@@ -89,15 +89,13 @@ function fitChart(chart) {
   const lowest = Math.min(...all);
   chart.fits = days.map(fitTemperature);
   chart.marks = chart.fits.map((fit) => ({
-    mean: meanOf(fit, lowest - 20, highest + 20),
+    mean: fit.mean,
     median: valueAtChance(fit, 0.5, lowest, highest),
     peak: peakOf(fit, lowest, highest),
   }));
   chart.from = Math.min(...chart.fits.map((fit) => valueAtChance(fit, 0.998, lowest - 20, highest)));
   chart.to = Math.max(...chart.fits.map((fit) => valueAtChance(fit, 0.002, lowest, highest + 20)));
-
-  const samples = Array.from({ length: 400 }, (_, i) => chart.from + ((chart.to - chart.from) * i) / 399);
-  chart.peak = Math.max(...chart.fits.flatMap((fit) => samples.map(fit.density)));
+  chart.peak = Math.max(...chart.fits.map((fit, i) => fit.density(chart.marks[i].peak)));
 }
 
 /** The chance shown when pointing at a value, and the words that go with it. */
@@ -673,15 +671,13 @@ function showBlend(parts) {
     `how far off they usually were at Hood River’s airport from February to December 2026.`;
 }
 
-/** Put a newly loaded forecast on the page, staying on the same date if it has it. */
-function showForecast(loaded) {
-  const date = forecast?.days[selected].date;
-  forecast = loaded;
-  selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
-  const { model, run, members, parts } = forecast;
-
-  // The top of the page has the short version, and the notes have the rest.
+/** Say which run the forecast is from: briefly at the top of the page, and in full in the notes. */
+function showRun(runs) {
+  const { parts } = forecast;
+  const starts = (parts ?? [forecast]).map((part) => runs[part.model]).filter(Boolean);
+  const run = starts.length ? new Date(Math.max(...starts)) : null;
   const runTime = (options) => run.toLocaleString("en-US", { timeZone: TOWN.timeZone, hour: "numeric", ...options });
+
   const about = [];
   if (!parts) about.push(`Model elev ${forecast.elevation.toLocaleString("en-US")} ft`);
   else if (parts.length < MODELS[0].parts.length) about.push(`${parts.length} of ${MODELS[0].parts.length} models`);
@@ -692,6 +688,14 @@ function showForecast(loaded) {
       `${runTime({ weekday: "short", month: "short", day: "numeric", timeZoneName: "short" })} ` +
       `(${run.toISOString().slice(11, 13)}Z). `
     : "";
+}
+
+/** Put a newly loaded forecast on the page, staying on the same date if it has it. */
+function showForecast(loaded) {
+  const date = forecast?.days[selected].date;
+  forecast = loaded;
+  selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
+  const { model, members, parts } = forecast;
   const names = new Intl.ListFormat("en-GB").format((parts ?? [forecast]).map((part) => part.model));
 
   byId("source").textContent = parts
@@ -800,9 +804,13 @@ async function loadModel(isRefresh = false) {
   isLoading = true;
   if (!isRefresh) byId("run").textContent = `Loading the ${model.name} forecast…`;
 
+  // Browsers send only six requests at a time to Open-Meteo, so the run times come last,
+  // and the charts don't wait for them.
+  const forecasting = fetchForecast(model);
+  const timing = fetchRuns(model);
   let loaded = null;
   try {
-    loaded = await fetchForecast(model);
+    loaded = await forecasting;
   } catch (error) {
     console.error(error);
   }
@@ -817,11 +825,15 @@ async function loadModel(isRefresh = false) {
   if (!loaded) setFullScreen(null);
   byId("forecast").classList.remove("loading");
   byId("forecast").hidden = !loaded;
-  if (loaded) showForecast(loaded);
-  else {
+  if (!loaded) {
     latest.loaded = 0;
     byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
+    return;
   }
+  showForecast(loaded);
+  if (!isRefresh) showRun({});
+  const runs = await timing;
+  if (load === loads) showRun(runs);
 }
 
 /** Load the forecast again if it is over an hour old or from an earlier date, or if it failed to load. */

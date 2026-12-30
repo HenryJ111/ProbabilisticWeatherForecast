@@ -95,6 +95,11 @@ header {
   font-size: 14px;
 }
 
+/* Holds the line's place until the run time is known. */
+#run:empty::before {
+  content: "\00a0";
+}
+
 #source-info {
   text-align: right;
 }

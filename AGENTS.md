@@ -25,11 +25,13 @@ There is no test suite.
 
 ## Open-Meteo
 
-**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute, 5,000 an hour and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 30 model loads within a minute passed the limit, so each is roughly 20, and the blend is roughly 60. Save responses and reuse them when testing. There is no uptime guarantee.
+**Limits:** free without a key for non-commercial sites (no ads or subscriptions), up to 600 calls a minute, 5,000 an hour and 10,000 a day per visitor's IP address. An ensemble request counts as many calls: about 10 to 26 for a single model, and 58 for the blend (`x-ratelimit-cost` in the answers). Save responses and reuse them when testing. There is no uptime guarantee.
 
 **Many visitors:** each visitor's browser makes its own requests, so a hundred people at once don't share a limit. People behind one IP address do, such as an office, a school or some phones on the same carrier. About 10 blend loads a minute from one address would reach the limit.
 
 **When the page asks:** on every load or reload, and when switching to a model it hasn't loaded in the last 10 minutes. Answers are kept in memory only (`answers` in `docs/forecast.js`), so a reload always gets the latest data. A page left open loads again quietly when the forecast is over an hour old or from an earlier date in Hood River (`refreshIfOld` in `docs/app.js`). It checks every minute while it is visible, and when someone comes back to it. If that fails, the old forecast stays, and it tries again after 2 minutes.
+
+**Load time:** a first visit showed the forecast after 1.3 s on a computer and 2 s on a simulated phone (4G, processor slowed 4 times). Connecting takes the longest, 0.6 s, because a round trip to Open-Meteo took 0.2 s. So `docs/index.html` starts connecting before the scripts run (`preconnect`). Browsers send only six requests at a time, so the forecasts go before the run times. One request for all five models was slower. On phones, fitting the curves is most of the page's own work, so avoid calculating more points than needed there.
 
 **Credit:** the data is CC BY 4.0. The link to Open-Meteo must stay next to the charts.
 
@@ -41,7 +43,7 @@ There is no test suite.
 
 **Units:** `snowfall` counts 1 mm of water as 0.7 cm of snow. The page undoes that and uses 10:1. ECMWF amounts can be slightly negative from rounding.
 
-**Run times:** these come from `/data/<name>/static/meta.json`, where ICON has a different name (`updates` in `MODELS`). The page still works if that request fails.
+**Run times:** these come from `/data/<name>/static/meta.json`, where ICON has a different name (`updates` in `MODELS`). The page asks for them after the forecasts and doesn't wait for them, so the label can appear a moment after the charts. It still works if those requests fail.
 
 **Mixed runs:** the hours already past come from earlier runs. ECMWF's 06Z and 18Z runs stop at 144 h, so its last days come from the run before. ICON's longest runs stop at 180 h, so it often lacks the last day. While a new run is arriving, Open-Meteo replaces the numbers as they come in but updates the run time only at the end, so the page can show newer numbers than its label says.
 

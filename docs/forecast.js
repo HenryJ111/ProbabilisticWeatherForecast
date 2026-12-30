@@ -71,6 +71,24 @@ function fetchForecast(choice) {
   return choice.parts ? fetchBlend(choice) : fetchModel(choice, [...HOURLY, ...EXTREMES]);
 }
 
+/**
+ * When the newest run of each model behind a choice in the menu started, by model name.
+ * Models whose run time can't be loaded are left out.
+ */
+async function fetchRuns(choice) {
+  const models = choice.parts ? choice.parts.map((part) => findModel(part.model)) : [choice];
+  const runs = {};
+  await Promise.allSettled(
+    models.map(async ({ name, id, updates }) => {
+      const { last_run_initialisation_time: start } = await fetchJson(`${API}/data/${updates ?? id}/static/meta.json`);
+      runs[name] = new Date(start * 1000);
+    })
+  );
+  return runs;
+}
+
+const findModel = (name) => MODELS.find((model) => model.name === name);
+
 async function fetchModel(model, hourly) {
   const query = new URLSearchParams({
     latitude: TOWN.latitude,
@@ -82,10 +100,7 @@ async function fetchModel(model, hourly) {
     timezone: TOWN.timeZone,
     forecast_days: DAYS + 1, // the last day ends with the first hour of the next one
   });
-  const [data, updates] = await Promise.all([
-    fetchJson(`${API}/v1/ensemble?${query}`),
-    fetchJson(`${API}/data/${model.updates ?? model.id}/static/meta.json`).catch(() => null),
-  ]);
+  const data = await fetchJson(`${API}/v1/ensemble?${query}`);
 
   const elevation = Math.round((model.terrain ?? data.elevation) * 3.28084);
   const warming = (elevation - TOWN.elevation) * COOLING_PER_FOOT;
@@ -106,7 +121,6 @@ async function fetchModel(model, hourly) {
 
   return {
     model: model.name,
-    run: updates && new Date(updates.last_run_initialisation_time * 1000),
     elevation,
     warming,
     members: members.map((_, i) => (model.hasControl ? (i === 0 ? "Control" : i) : i + 1)),
@@ -121,7 +135,7 @@ async function fetchModel(model, hourly) {
 async function fetchBlend({ name, parts }) {
   // Highs and lows come from the hourly temperatures, like the ones the corrections were made from.
   const results = await Promise.allSettled(
-    parts.map((part) => fetchModel(MODELS.find((model) => model.name === part.model), HOURLY))
+    parts.map((part) => fetchModel(findModel(part.model), HOURLY))
   );
   const loaded = results.flatMap((result, i) => {
     if (result.status === "fulfilled") return [{ ...parts[i], ...result.value }];
@@ -132,11 +146,9 @@ async function fetchBlend({ name, parts }) {
   const days = dates.map((date) => blendDay(date, loaded)).filter(Boolean);
   if (!days.length) throw new Error("Too few models loaded for the blend");
 
-  const runs = loaded.map((part) => part.run).filter(Boolean);
   return {
     model: name,
     parts: loaded,
-    run: runs.length ? new Date(Math.max(...runs)) : null,
     members: loaded.flatMap((part) => part.members.map((member) => `${part.model} ${member}`)),
     days,
   };

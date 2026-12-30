@@ -53,10 +53,13 @@ function bandwidth(values, weights, smallest) {
   return Math.max(smallest, 0.9 * spread * count ** -0.2);
 }
 
+const SMALLEST_WIDTH = 0.3; // °F
+
 /** Distribution of a temperature in °F. */
 function fitTemperature({ values, weights }) {
-  const width = bandwidth(values, weights, 0.3);
+  const width = bandwidth(values, weights, SMALLEST_WIDTH);
   return {
+    mean: mean(values, weights), // the smoothing is even on both sides, so it doesn't move the mean
     density: (x) => mean(values, weights, (v) => normalDensity((x - v) / width)) / width,
     above: (x) => mean(values, weights, (v) => normalAbove((x - v) / width)),
   };
@@ -99,17 +102,22 @@ function meanOf(distribution, low, high) {
 
 /** The value between low and high where a density curve is highest. */
 function peakOf(distribution, low, high) {
-  const steps = 1000;
   let peak = low;
   let highestDensity = 0;
-  for (let i = 0; i <= steps; i++) {
-    const x = low + ((high - low) * i) / steps;
-    const density = distribution.density(x);
-    if (density > highestDensity) {
-      highestDensity = density;
-      peak = x;
+  const search = (from, to, steps) => {
+    for (let i = 0; i <= steps; i++) {
+      const x = from + ((to - from) * i) / steps;
+      const density = distribution.density(x);
+      if (density > highestDensity) {
+        highestDensity = density;
+        peak = x;
+      }
     }
-  }
+  };
+  // First in steps too small to skip over any peak, and then closely around the highest one.
+  const steps = Math.ceil((high - low) / (SMALLEST_WIDTH / 2));
+  search(low, high, steps);
+  search(Math.max(low, peak - SMALLEST_WIDTH / 2), Math.min(high, peak + SMALLEST_WIDTH / 2), 20);
   return peak;
 }
 
