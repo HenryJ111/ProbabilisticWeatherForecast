@@ -150,7 +150,51 @@ header {
   stroke: var(--text);
 }
 
-/* The week: each day is a button with its high, low and chance of rain or snow. */
+/* The switch between the daily and weekly charts */
+
+#views {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+#view-buttons {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--hover);
+}
+
+#view-buttons button {
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#view-buttons button:hover {
+  color: var(--text);
+}
+
+#view-buttons button[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+#period {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* The row of days: each is a button with its high, low and chance of rain or snow. */
 
 #days {
   display: grid;
@@ -242,7 +286,7 @@ header {
 
 /* Charts */
 
-#charts {
+.charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   column-gap: 16px;
@@ -292,9 +336,12 @@ header {
 }
 
 .stepper span {
+  white-space: nowrap;
+}
+
+.stepper button + span {
   min-width: 112px; /* keeps the arrows still while the date changes */
   text-align: center;
-  white-space: nowrap;
 }
 
 .full-button,
@@ -819,7 +866,7 @@ tbody th {
     display: block;
   }
 
-  .stepper {
+  .stepper:has(button) {
     margin-left: -16px; /* lines the arrow up with the text above */
   }
 
@@ -854,7 +901,7 @@ tbody th {
     white-space: nowrap;
   }
 
-  .stepper {
+  .stepper:has(button) {
     margin: 0;
   }
 

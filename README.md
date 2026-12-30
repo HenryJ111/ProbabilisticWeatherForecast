@@ -4,7 +4,7 @@ A simple website that pulls data from major weather models to generate weather p
 
 **See it live: https://henryj111.github.io/ProbabilisticWeatherForecast/**
 
-It shows the chances of different low temperatures, high temperatures, rainfall and snowfall for today and the next 7 days. It covers Hood River, OR, using five ensembles: GEFS (31 members), ECMWF (51), ECMWF AI (51), ICON (40) and GEM (21). It opens with a weighted blend of all five, and a menu on the page switches to a single model. The blend also corrects each temperature model's usual error, measured at Hood River's airport in 2026.
+It shows the chances of different low temperatures, high temperatures, rainfall and snowfall for today and the next 7 days, one day at a time or for the whole week together. It covers Hood River, OR, using five ensembles: GEFS (31 members), ECMWF (51), ECMWF AI (51), ICON (40) and GEM (21). It opens with a weighted blend of all five, and a menu on the page switches to a single model. The blend also corrects each temperature model's usual error, measured at Hood River's airport in 2026.
 
 The page gets the latest forecasts from [Open-Meteo](https://open-meteo.com/) each time it loads and adjusts them to 550 ft above sea level, so there is nothing to download or update. [AGENTS.md](AGENTS.md) explains how the forecasts are made and how the blend was chosen.
 

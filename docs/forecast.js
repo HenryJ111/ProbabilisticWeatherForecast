@@ -170,6 +170,28 @@ function blendDay(date, parts) {
   return blended;
 }
 
+/**
+ * Each member's values for the whole forecast: its lowest low, its highest high, and its total
+ * rain and snow. A member that doesn't reach every day is left out, and the others make up
+ * its weight.
+ */
+function summarizeWeek(days) {
+  const summaries = {
+    low_f: (values) => Math.min(...values),
+    high_f: (values) => Math.max(...values),
+    rain_in: sum,
+    snow_in: sum,
+  };
+  const week = { weights: {} };
+  for (const [key, summarize] of Object.entries(summaries)) {
+    const members = days[0][key].map((_, i) => days.map((day) => day[key][i]));
+    const isWhole = members.map((values) => !values.includes(null));
+    week[key] = members.map((values, i) => (isWhole[i] ? summarize(values) : null));
+    week.weights[key] = members.map((_, i) => (isWhole[i] ? days[0].weights?.[key][i] ?? 1 : 0));
+  }
+  return week;
+}
+
 /** Split the response, which has one list per variable and member, into members. */
 function readMembers(hourly, names) {
   const suffixes = Object.keys(hourly)

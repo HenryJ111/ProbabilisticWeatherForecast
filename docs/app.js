@@ -31,6 +31,29 @@ const CHARTS = [
   },
 ];
 
+// The weekly charts cover the whole forecast at once. They work like the daily ones, but
+// amounts add up to more.
+const WEEK_CHARTS = CHARTS.map((chart) => ({
+  ...chart,
+  isWeekly: true,
+  ...{
+    low_f: { title: "Lowest temperature" },
+    high_f: { title: "Highest temperature" },
+    rain_in: {
+      title: "Total rainfall",
+      minimumRange: 1,
+      keyStep: 0.1,
+      thresholds: [0.01, 0.25, 0.5, 1, 2, 3, 4, 6],
+    },
+    snow_in: {
+      title: "Total snowfall",
+      minimumRange: 4,
+      keyStep: 1,
+      thresholds: [0.1, 1, 3, 6, 12, 18, 24, 36],
+    },
+  }[chart.key],
+}));
+
 // The vertical lines on the charts, in drawing order. Rain and snow have no peak line:
 // small amounts are nearly always the most concentrated, so it would say very little.
 const MARKS = [
@@ -55,7 +78,13 @@ const OLD = 60 * 60 * 1000; // milliseconds until a page that is still open load
 const RETRY = 2 * 60 * 1000; // milliseconds until it tries again if that fails
 
 let forecast;
-let selected = 0;
+let selected = 0; // the day shown
+let showsWeek = false; // whether the weekly charts are shown instead of a day's
+
+/** What a chart has a curve for: every day, or just the week. */
+const periodsOf = (chart) => (chart.isWeekly ? [forecast.week] : forecast.days);
+/** Which of those it shows. */
+const shownBy = (chart) => (chart.isWeekly ? 0 : selected);
 
 // ---------- Distributions ----------
 
@@ -68,7 +97,7 @@ function usedMembers(day, key) {
 
 /** Fit every day at once, so each chart's axes can cover all of them and hold still. */
 function fitChart(chart) {
-  const days = forecast.days.map((day) => usedMembers(day, chart.key));
+  const days = periodsOf(chart).map((day) => usedMembers(day, chart.key));
   const all = days.flatMap((day) => day.values);
   const highest = Math.max(...all);
 
@@ -132,8 +161,8 @@ function drawChart(chart, root, isNewDay) {
   if (chart.scale === 1) root.removeAttribute("viewBox");
   else root.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
-  const { values } = usedMembers(forecast.days[selected], chart.key);
-  const fit = chart.fits[selected];
+  const { values } = usedMembers(periodsOf(chart)[shownBy(chart)], chart.key);
+  const fit = chart.fits[shownBy(chart)];
   const plot = { left: 36, right: width - 14, top: 12, bottom: height - 40 };
 
   // Horizontal axis: the smallest step whose labels fit side by side.
@@ -217,7 +246,7 @@ function drawChart(chart, root, isNewDay) {
   }
 
   root.replaceChildren(...parts, area, ...marks, line, members);
-  const spots = marksFor(chart).map(({ key }) => x(chart.marks[selected][key]));
+  const spots = marksFor(chart).map(({ key }) => x(chart.marks[shownBy(chart)][key]));
   glide(chart, [...heights, ...spots], place, isNewDay);
   addReader(chart, root, { fit, plot, x, y, xFrom, xTo, start, curve, areaPath });
 }
@@ -405,7 +434,7 @@ function addReader(chart, root, view) {
 
 /** The legend for the vertical lines, with their values. */
 function showMarks(chart) {
-  const marks = chart.marks[selected];
+  const marks = chart.marks[shownBy(chart)];
   const unit = chart.measurable ? " in" : "°F";
   chart.legend.replaceChildren(
     ...marksFor(chart).map(({ key, name }) => {
@@ -556,8 +585,32 @@ function selectDay(i) {
   render(true);
 }
 
-/** Show the selected day. When only the day changed, the curves move to their new shape. */
+/**
+ * Switch between the charts for one day and the ones for the whole week. They are drawn when
+ * their new size is noticed (`resized` in `buildPage`).
+ */
+function showView(weekly) {
+  showsWeek = weekly;
+  byId("daily").hidden = weekly;
+  byId("weekly").hidden = !weekly;
+  byId("period").hidden = !weekly;
+  byId("show-daily").setAttribute("aria-pressed", !weekly);
+  byId("show-weekly").setAttribute("aria-pressed", weekly);
+}
+
+/** The first and last date of the forecast. */
+function describePeriod(month) {
+  const ends = [forecast.days[0], forecast.days.at(-1)];
+  return ends.map(({ date }) => formatDate(date, { month, day: "numeric" })).join(" to ");
+}
+
+/** Show the selected day or the week. When only the day changed, the curves move to their new shape. */
 function render(isNewDay = false) {
+  const charts = showsWeek ? WEEK_CHARTS : CHARTS;
+  if (!charts[0].fits) {
+    charts.forEach(fitChart);
+    if (!showsWeek) byId("days").replaceChildren(...forecast.days.map(buildDay));
+  }
   const day = forecast.days[selected];
   const scale = Math.max(1, Math.min(2, innerWidth / 900, innerHeight / 620)); // for full screen
   document.documentElement.style.setProperty("--scale", fullCard() ? scale : 1);
@@ -567,22 +620,31 @@ function render(isNewDay = false) {
     button.setAttribute("aria-pressed", i === selected);
   });
 
-  CHARTS.forEach((chart, i) => {
-    const card = byId("charts").children[i];
-    const [headline, detail] = describe(chart, chart.fits[selected]);
+  byId("period").textContent = describePeriod("short");
+  for (const chart of charts) {
+    const { card } = chart;
+    const fit = chart.fits[shownBy(chart)];
+    const [headline, detail] = describe(chart, fit);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
-    const [previous, date, next] = card.querySelector(".stepper").children;
-    date.textContent = `${weekday(day.date)}, ${formatDate(day.date, { month: "short", day: "numeric" })}`;
-    previous.disabled = selected === 0;
-    next.disabled = selected === forecast.days.length - 1;
+    card.querySelector(".stepper span").textContent = showsWeek
+      ? describePeriod("short")
+      : `${weekday(day.date)}, ${formatDate(day.date, { month: "short", day: "numeric" })}`;
+    if (!showsWeek) {
+      const [previous, next] = card.querySelectorAll(".stepper button");
+      previous.disabled = selected === 0;
+      next.disabled = selected === forecast.days.length - 1;
+    }
     chart.scale = card === fullCard() ? scale : 1;
     showMarks(chart);
-    showFigures(chart, chart.fits[selected]);
+    showFigures(chart, fit);
     drawChart(chart, card.querySelector(".plot"), isNewDay);
-  });
+  }
 
-  byId("table-day").textContent = formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
+  byId("table-day").textContent = showsWeek
+    ? describePeriod("long")
+    : formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
+  const values = showsWeek ? forecast.week : day;
   byId("members").replaceChildren(
     ...forecast.members.map((member, i) => {
       const row = document.createElement("tr");
@@ -590,7 +652,7 @@ function render(isNewDay = false) {
       name.scope = "row";
       name.textContent = member;
       row.append(name);
-      for (const { key, digits } of CHARTS) row.insertCell().textContent = day[key][i]?.toFixed(digits) ?? "–";
+      for (const { key, digits } of CHARTS) row.insertCell().textContent = values[key][i]?.toFixed(digits) ?? "–";
       return row;
     })
   );
@@ -694,6 +756,7 @@ function showRun(runs) {
 function showForecast(loaded) {
   const date = forecast?.days[selected].date;
   forecast = loaded;
+  forecast.week = summarizeWeek(forecast.days);
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
   const { model, members, parts } = forecast;
   const names = new Intl.ListFormat("en-GB").format((parts ?? [forecast]).map((part) => part.model));
@@ -712,8 +775,7 @@ function showForecast(loaded) {
       `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
   }
 
-  CHARTS.forEach(fitChart);
-  byId("days").replaceChildren(...forecast.days.map(buildDay));
+  for (const chart of [...CHARTS, ...WEEK_CHARTS]) chart.fits = null; // fitted when they are shown
   render();
 }
 
@@ -735,44 +797,51 @@ function buildPage() {
   byId("forecast").classList.add("loading");
   byId("forecast").hidden = false;
 
-  for (const chart of CHARTS) {
-    const card = document.createElement("section");
-    card.className = "card";
-    card.dataset.key = chart.key;
-    const title = document.createElement("h2");
-    title.textContent = chart.title;
-    const top = document.createElement("div");
-    top.className = "top";
-    top.append(title, buildStepper());
-    const headline = document.createElement("p");
-    headline.className = "headline";
-    const detail = document.createElement("p");
-    detail.className = "detail";
-    if (chart.measurable) detail.textContent = `Chance of measurable ${chart.noun}.`;
-    const label =
-      `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
-      `and hold Shift to select a range.`;
-    chart.legend = document.createElement("div");
-    chart.legend.className = "legend";
-    const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
-    const space = document.createElement("div");
-    space.className = "plot-space";
-    space.append(plot);
-    resized.observe(space);
-    chart.figures = buildFigures(chart);
-    const full = document.createElement("button");
-    full.type = "button";
-    full.className = "full-button";
-    full.append(icon("enlarge"), icon("shrink"));
-    full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
-    card.append(top, headline, detail, space, chart.legend, chart.figures, full);
-    nameFullButton(card);
-    byId("charts").append(card);
-  }
+  byId("charts").append(...CHARTS.map(buildCard));
+  byId("week-charts").append(...WEEK_CHARTS.map(buildCard));
+  for (const space of document.querySelectorAll(".plot-space")) resized.observe(space);
+  byId("show-daily").addEventListener("click", () => showView(false));
+  byId("show-weekly").addEventListener("click", () => showView(true));
 }
 
-/** The date with an arrow on each side, for changing days in full screen. */
-function buildStepper() {
+/** The card for a chart, which `render` fills in. */
+function buildCard(chart) {
+  const card = document.createElement("section");
+  card.className = "card";
+  card.dataset.key = chart.key;
+  const title = document.createElement("h2");
+  title.textContent = chart.title;
+  const top = document.createElement("div");
+  top.className = "top";
+  top.append(title, buildStepper(chart));
+  const headline = document.createElement("p");
+  headline.className = "headline";
+  const detail = document.createElement("p");
+  detail.className = "detail";
+  if (chart.measurable) detail.textContent = `Chance of measurable ${chart.noun}.`;
+  const label =
+    `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
+    `and hold Shift to select a range.`;
+  const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
+  const space = document.createElement("div");
+  space.className = "plot-space";
+  space.append(plot);
+  const full = document.createElement("button");
+  full.type = "button";
+  full.className = "full-button";
+  full.append(icon("enlarge"), icon("shrink"));
+  full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
+  chart.card = card;
+  chart.legend = document.createElement("div");
+  chart.legend.className = "legend";
+  chart.figures = buildFigures(chart);
+  card.append(top, headline, detail, space, chart.legend, chart.figures, full);
+  nameFullButton(card);
+  return card;
+}
+
+/** The date in full screen, with an arrow on each side for changing days, or just the dates of the week. */
+function buildStepper({ isWeekly }) {
   const arrow = (name, label, step) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -786,7 +855,8 @@ function buildStepper() {
   date.setAttribute("aria-live", "polite");
   const stepper = document.createElement("div");
   stepper.className = "stepper";
-  stepper.append(arrow("previous", "Previous day", -1), date, arrow("next", "Next day", 1));
+  if (isWeekly) stepper.append(date);
+  else stepper.append(arrow("previous", "Previous day", -1), date, arrow("next", "Next day", 1));
   return stepper;
 }
 

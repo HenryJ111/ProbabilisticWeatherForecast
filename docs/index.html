@@ -42,9 +42,21 @@
     </header>
 
     <div id="forecast" hidden>
-      <div id="days" role="group" aria-label="Forecast day"></div>
+      <div id="views">
+        <div id="view-buttons" role="group" aria-label="View">
+          <button type="button" id="show-daily" aria-pressed="true">Daily</button>
+          <button type="button" id="show-weekly" aria-pressed="false">Weekly</button>
+        </div>
+        <span id="period" hidden></span>
+      </div>
 
-      <div id="charts"></div>
+      <div id="daily">
+        <div id="days" role="group" aria-label="Forecast day"></div>
+        <div id="charts" class="charts"></div>
+      </div>
+      <div id="weekly" hidden>
+        <div id="week-charts" class="charts"></div>
+      </div>
 
       <p id="credit"><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, adjusted for elevation</p>
 
@@ -56,6 +68,7 @@
         <p>The row of days shows each day’s median high and low, and the chance of rain or snow, whichever is more likely. It shows both when each has at least a <span id="also-likely"></span> chance.</p>
         <p>The large number on each temperature chart is the median. The row at the bottom gives the range with an 80% chance of holding the temperature, which leaves a 10% chance on each side.</p>
         <p>The colored lines mark the mean and the median (half the chance lies on each side). For rain and snow, both count dry runs as zero. Temperature charts also mark the peak density, the most likely temperature.</p>
+        <p>“Weekly” covers the whole forecast at once, which is usually today and the next 7 days. It shows the lowest and the highest temperature of that time, and the total rain and snow. These are worked out for each run first, so you can’t get them by adding up the daily chances.</p>
         <p>Days run from midnight to midnight, and today includes the hours that have already passed.</p>
       </details>
 

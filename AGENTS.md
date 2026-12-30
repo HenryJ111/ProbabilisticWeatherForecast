@@ -19,7 +19,7 @@ There is no test suite.
 - `docs/icon.svg` and `docs/icon.png`: the icon for browser tabs, and for phone home screens (which need the PNG, with square corners)
 - `docs/preview.png`: the picture shown when someone shares a link. It has no numbers, so nobody mistakes it for a forecast. Its address in `docs/index.html` has to be the full one.
 - `docs/fonts/`: the Inter font (Latin letters only) and its license, which has to stay with it
-- `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, and the blend
+- `docs/forecast.js`: the model list, the Open-Meteo request, the elevation and snow adjustments, the blend, and the weekly values
 - `docs/distribution.js`: the statistics (weighted smoothing, mean, median, peak)
 - `docs/app.js`: fits the curves, draws the charts, fills in the tables and the notes that depend on the model, and handles pointing, dragging, arrow keys and full screen
 
@@ -94,6 +94,8 @@ The fixed rate is wrong when cold air is trapped in the Gorge, which is often wh
 
 - **Temperature** is drawn as a probability density. **Rain and snow** are drawn as the chance of at least each amount, because many members are often completely dry and a density cannot show that.
 - The top right has the model menu and a short line with the run time. Single models also show their terrain height there, because it explains why some are colder and snowier. The blend shows how many models loaded if any are missing. The full run time and the list of models are in "Model information". `label` in `MODELS` is what the menu shows when it differs from the name.
+- "Daily" and "Weekly" switch between the charts for one day and the same four for the whole forecast: the lowest low, the highest high, and the total rain and snow (`WEEK_CHARTS` in `docs/app.js`). The weekly values are worked out for each member first (`summarizeWeek` in `docs/forecast.js`), because the daily chances can't be combined: a member that is wet on one day may be dry on the next. A member that doesn't reach the last day is left out, which often means ICON.
+- The weekly view needs no request of its own. Curves are fitted when a view is first shown, so it adds nothing to the load time.
 - The row of days shows each day's median high and low, and the chance of rain or snow, whichever is more likely, or both if each is at least 30% likely (`likelyTypes` in `docs/app.js`). The numbers come from the same function as the large ones on the charts.
 - The first day says "Today", going by the date in Hood River rather than the visitor's.
 - Until the first forecast arrives, faint blocks hold the page's shape (`.loading` in `docs/style.css`). Their heights are measured from the real page, so update them if the row of days or the legends change height. They don't include the second rain or snow line some days have.
