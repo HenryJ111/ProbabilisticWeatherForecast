@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="forecast.js" defer></script>
   <script src="distribution.js" defer></script>
+  <script src="timeline.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -46,6 +47,7 @@
         <div id="view-buttons" role="group" aria-label="View">
           <button type="button" id="show-daily" aria-pressed="true">Daily</button>
           <button type="button" id="show-weekly" aria-pressed="false">Weekly</button>
+          <button type="button" id="show-timeline" aria-pressed="false">Timeline</button>
         </div>
         <span id="period" hidden></span>
       </div>
@@ -57,18 +59,22 @@
       <div id="weekly" hidden>
         <div id="week-charts" class="charts"></div>
       </div>
+      <div id="timeline" hidden>
+        <div id="time-charts" class="charts"></div>
+      </div>
 
       <p id="credit"><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, adjusted for elevation</p>
 
       <details class="notes">
         <summary>How to read this</summary>
         <p>Weather models run the same forecast many times with slightly different starting conditions. Each run is a small mark along the bottom of a chart (dry runs are left off the rain and snow charts), and the curve is a smoothed estimate drawn from all of them.</p>
-        <p>Temperature curves peak at the most likely values, and the scale beside them is the chance per degree. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any.</p>
+        <p>Temperature curves peak at the most likely values, and the scale beside them is the chance per degree. A tall, narrow curve means the runs agree. Rain and snow curves show the chance of getting at least each amount, so they start at the chance of getting any. The higher the curve, the stronger the shading under it.</p>
         <p>Point at a chart to read the chance at any value. To get the chance of landing in a range, drag across the chart. On a touch screen, hold one finger where the range starts and place a second finger where it ends. The range clears when you let go. On the rain and snow charts, its chance is how far the curve drops between the two ends.</p>
         <p>The row of days shows each day’s median high and low, and the chance of rain or snow, whichever is more likely. It shows both when each has at least a <span id="also-likely"></span> chance.</p>
         <p>The large number on each temperature chart is the median. The row at the bottom gives the range with an 80% chance of holding the temperature, which leaves a 10% chance on each side.</p>
         <p>The colored lines mark the mean and the median (half the chance lies on each side). For rain and snow, both count dry runs as zero. Temperature charts also mark the peak density, the most likely temperature.</p>
         <p>“Weekly” covers the whole forecast at once, which is usually today and the next 7 days. It shows the lowest and the highest temperature of that time, and the total rain and snow. These are worked out for each run first, so you can’t get them by adding up the daily chances.</p>
+        <p>“Timeline” shows how the week develops. Each thin line is one run, the shading is strongest where most runs are at that time, and the purple line is the median. Rain and snow add up from the first midnight. Point at a chart to read the median and the 80% range at that time.</p>
         <p>Days run from midnight to midnight, and today includes the hours that have already passed.</p>
       </details>
 
@@ -93,6 +99,7 @@
             <tbody id="parts"></tbody>
           </table>
           <p>The shares come from comparing past forecasts with the airport’s temperatures and a volunteer rain gauge at 512 ft. Too little snow fell to test the snow chances. If a model doesn’t reach the last day, the others make up its share.</p>
+          <p>For the hourly temperatures in the timeline, the correction moves through the day from the one for lows at <span id="usual-low"></span> to the one for highs at <span id="usual-high"></span>, and back. A line can miss a day’s exact low or high by a degree or two.</p>
         </div>
         <p>When cold air is trapped in the Gorge, town can be much colder and snowier than this shows.</p>
         <p>Snow in the model counts as snow here when the adjusted temperature is <span id="all-snow"></span>°F or colder, and as rain when it is <span id="all-rain"></span>°F or warmer, with a mix in between. That cutoff is an estimate, so treat the snow chances as rough. Snowfall assumes <span id="snow-ratio"></span> inches of snow per inch of water. Rain is everything else, such as freezing rain.</p>

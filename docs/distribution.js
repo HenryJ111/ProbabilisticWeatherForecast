@@ -30,6 +30,20 @@ function normalAbove(z) {
   return normalDensity(z) * series;
 }
 
+/**
+ * Weighted share of the members' bell curves that is above x. It is the same as using `mean`,
+ * but the browser runs a plain loop several times faster, and this takes most of the page's time.
+ */
+function shareAbove(values, weights, width, x) {
+  let total = 0;
+  let weight = 0;
+  for (let i = 0; i < values.length; i++) {
+    total += weights[i] * normalAbove((x - values[i]) / width);
+    weight += weights[i];
+  }
+  return total / weight;
+}
+
 /** The value a share q of the way through the weights, from the smallest value to the largest. */
 function quantile(values, weights, q) {
   if (values.length === 1) return values[0];
@@ -61,7 +75,7 @@ function fitTemperature({ values, weights }) {
   return {
     mean: mean(values, weights), // the smoothing is even on both sides, so it doesn't move the mean
     density: (x) => mean(values, weights, (v) => normalDensity((x - v) / width)) / width,
-    above: (x) => mean(values, weights, (v) => normalAbove((x - v) / width)),
+    above: (x) => shareAbove(values, weights, width, x),
   };
 }
 
@@ -80,10 +94,7 @@ function fitAmount({ values, weights }, measurable) {
   if (!wet.length) return { chance, above: () => 0 };
 
   const width = bandwidth(wet, wetWeights, 0.05);
-  const smoothed = (x) => {
-    const root = Math.cbrt(x);
-    return mean(wet, wetWeights, (v) => normalAbove((root - v) / width));
-  };
+  const smoothed = (x) => shareAbove(wet, wetWeights, width, Math.cbrt(x));
   const start = smoothed(measurable);
   return {
     chance,
@@ -123,7 +134,7 @@ function peakOf(distribution, low, high) {
 
 /** The value that has the given chance of being exceeded. */
 function valueAtChance(distribution, chance, low, high) {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 50 && high - low > 1e-6; i++) {
     const middle = (low + high) / 2;
     if (distribution.above(middle) > chance) low = middle;
     else high = middle;

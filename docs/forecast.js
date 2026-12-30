@@ -42,6 +42,11 @@ const ALL_SNOW = 32;
 const ALL_RAIN = 36;
 const SNOW_RATIO = 10; // inches of snow per inch of water
 
+// When the blend's corrections for lows and highs apply in full. In between, the hourly
+// temperatures get a mix of the two.
+const USUAL_LOW = 7; // AM
+const USUAL_HIGH = 14; // 2 PM
+
 const API = "https://ensemble-api.open-meteo.com";
 const HOURLY = ["temperature_2m", "precipitation", "snowfall"];
 const EXTREMES = ["temperature_2m_max", "temperature_2m_min"];
@@ -115,6 +120,11 @@ async function fetchModel(model, hourly) {
       high_f: summaries.map((summary) => summary.high),
       rain_in: summaries.map((summary) => summary.rain),
       snow_in: summaries.map((summary) => summary.snow),
+      hours: {
+        temp_f: summaries.map((summary) => summary.hours.temperature),
+        rain_in: summaries.map((summary) => summary.hours.rain),
+        snow_in: summaries.map((summary) => summary.hours.snow),
+      },
     });
   }
   if (!members.length || !days.length) throw new Error(`Open-Meteo has no complete days for ${model.name}`);
@@ -167,7 +177,28 @@ function blendDay(date, parts) {
     );
     blended.weights[key] = parts.flatMap((part, i) => part.members.map(() => shares[i] / part.members.length));
   }
+
+  blended.weights.temp_f = blended.weights.low_f;
+  const used = (key, read) =>
+    parts.flatMap((part, i) =>
+      part.members.map((_, member) => (found[i] && part[key] ? read(found[i].hours, member, part) : null))
+    );
+  blended.hours = {
+    temp_f: used("temperature", (hours, member, part) =>
+      hours.temp_f[member].map((value, hour) => value + correctionAt(hour, part))
+    ),
+    rain_in: used("water", (hours, member) => hours.rain_in[member]),
+    snow_in: used("water", (hours, member) => hours.snow_in[member]),
+  };
   return blended;
+}
+
+/** A model's correction at an hour of the day, moving smoothly between the ones for lows and highs. */
+function correctionAt(hour, { low_f, high_f }) {
+  const rise = USUAL_HIGH - USUAL_LOW;
+  const passed = (hour - USUAL_LOW + 24) % 24;
+  const turn = passed <= rise ? passed / rise : 1 + (passed - rise) / (24 - rise); // 0 at the low, 1 at the high
+  return low_f + ((high_f - low_f) * (1 - Math.cos(Math.PI * turn))) / 2;
 }
 
 /**
@@ -203,7 +234,8 @@ function readMembers(hourly, names) {
 
 /**
  * One member's values for a day, or null if any hour is missing. Each hour's amounts are
- * for the hour that ends then, so a day is 1 AM through the following midnight.
+ * for the hour that ends then, so a day is 1 AM through the following midnight. `hours` also
+ * has the midnight before, and its rain and snow are the day's total until then.
  */
 function summarizeDay(member, midnight, warming) {
   const hours = Array.from({ length: 24 }, (_, i) => midnight + 1 + i);
@@ -213,16 +245,26 @@ function summarizeDay(member, midnight, warming) {
   const highs = member.temperature_2m_max ?? member.temperature_2m;
   let water = 0; // rain and melted snow, in mm
   let frozen = 0; // the part of it that falls as snow
+  const inches = () => ({
+    rain: Math.max(0, water - frozen) / 25.4,
+    snow: (Math.max(0, frozen) / 25.4) * SNOW_RATIO,
+  });
+  const first = member.temperature_2m[midnight] ?? member.temperature_2m[midnight + 1];
+  const course = { temperature: [first + warming], rain: [0], snow: [0] };
   for (const hour of hours) {
     const temperature = member.temperature_2m[hour] + warming;
     const share = Math.max(0, Math.min(1, (ALL_RAIN - temperature) / (ALL_RAIN - ALL_SNOW)));
     water += member.precipitation[hour];
     frozen += (member.snowfall[hour] / 0.7) * share; // Open-Meteo counts 1 mm of water as 0.7 cm of snow
+    const { rain, snow } = inches();
+    course.temperature.push(temperature);
+    course.rain.push(rain);
+    course.snow.push(snow);
   }
   return {
     low: Math.min(...hours.map((hour) => lows[hour])) + warming,
     high: Math.max(...hours.map((hour) => highs[hour])) + warming,
-    rain: Math.max(0, water - frozen) / 25.4,
-    snow: (Math.max(0, frozen) / 25.4) * SNOW_RATIO,
+    ...inches(),
+    hours: course,
   };
 }

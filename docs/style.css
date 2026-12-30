@@ -9,9 +9,11 @@
   color-scheme: light dark;
   --page: #f9f9f9;
   --surface: #ffffff;
+  --label: rgba(255, 255, 255, 0.8); /* the surface, see-through */
   --text: #191919;
   --text-secondary: #666666;
   --grid: #e7e7e7;
+  --grid-over: rgba(0, 0, 0, 0.094); /* the same on the surface, but lets shading through */
   --axis: #c2c2c2;
   --border: rgba(11, 11, 11, 0.1);
   --hover: rgba(11, 11, 11, 0.04);
@@ -20,6 +22,7 @@
   --high: #d93838;
   --rain: #2f97dc;
   --snow: #8b949e;
+  --temperature: #12826e;
   --mean: #e87500;
   --median: #8e2fb8;
   --peak: #000000;
@@ -29,9 +32,11 @@
   :root {
     --page: #0b0b0b;
     --surface: #191919;
+    --label: rgba(25, 25, 25, 0.8);
     --text: #efefef;
     --text-secondary: #9c9c9c;
     --grid: #303030;
+    --grid-over: rgba(255, 255, 255, 0.1);
     --axis: #474747;
     --border: rgba(255, 255, 255, 0.1);
     --hover: rgba(255, 255, 255, 0.06);
@@ -40,6 +45,7 @@
     --high: #f0605c;
     --rain: #7cc8f7;
     --snow: #c8ced6;
+    --temperature: #4cc9ae;
     --mean: #ff9a3c;
     --median: #c98bf5;
     --peak: #ffffff;
@@ -190,6 +196,7 @@ header {
 }
 
 #period {
+  white-space: nowrap;
   color: var(--text-secondary);
   font-size: 14px;
 }
@@ -316,12 +323,19 @@ header {
   --curve: var(--high);
 }
 
+.card[data-key="temp_f"] {
+  --curve: var(--temperature);
+  --line: 0.15;
+}
+
 .card[data-key="rain_in"] {
   --curve: var(--rain);
+  --line: 0.2;
 }
 
 .card[data-key="snow_in"] {
   --curve: var(--snow);
+  --line: 0.35;
 }
 
 .top {
@@ -526,17 +540,29 @@ body:has(.card.full) #credit {
   stroke: var(--grid);
 }
 
+.area ~ .grid {
+  stroke: var(--grid-over);
+}
+
 .axis {
   stroke: var(--axis);
 }
 
-.area,
-.shaded {
-  fill: var(--curve);
-  opacity: 0.16;
+.plot stop {
+  stop-color: var(--curve);
 }
 
-.shaded {
+.plot pattern image {
+  image-rendering: pixelated; /* keeps the grain that hides stripes */
+}
+
+/* While pointing, the rest of the shading fades behind the chosen part. */
+.area.faded {
+  opacity: 0.35;
+}
+
+.band {
+  fill: var(--curve);
   opacity: 0.3;
 }
 
@@ -564,6 +590,70 @@ body:has(.card.full) #credit {
   stroke: var(--peak);
 }
 
+/* The timeline: a line per member over shading, with the median on top. */
+
+#time-charts {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#time-charts .card:not(.full) .plot {
+  height: 280px;
+}
+
+#time-charts tr + tr td {
+  color: var(--text-secondary);
+}
+
+/* Lines the table up with the days on the chart. */
+@media (min-width: 641px) {
+  #time-charts .figures {
+    width: calc(100% - 50px);
+    margin-left: 36px;
+  }
+
+  #time-charts caption {
+    margin-left: -36px;
+  }
+}
+
+.shading {
+  fill: var(--curve);
+  opacity: 0.75;
+}
+
+.lines path {
+  fill: none;
+  stroke: var(--curve);
+  stroke-linejoin: round;
+  opacity: var(--line);
+}
+
+/* The median line is light in dark mode, so it needs darker shading to stand out. */
+@media (prefers-color-scheme: dark) {
+  .shading {
+    opacity: 0.4;
+  }
+
+  .lines path {
+    opacity: calc(var(--line) * 0.7);
+  }
+}
+
+.trend {
+  fill: none;
+  stroke: var(--median);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.likely {
+  stroke: var(--median);
+  stroke-width: 8;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -588,6 +678,19 @@ body:has(.card.full) #credit {
 
 .legend .mean {
   border-color: var(--mean);
+}
+
+.legend .line {
+  border-left-width: 1px;
+  border-color: var(--curve);
+}
+
+.legend .shade {
+  width: 14px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--curve);
+  opacity: 0.6;
 }
 
 .legend .median {
@@ -633,7 +736,7 @@ body:has(.card.full) #credit {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--label);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
   font-size: calc(13px * var(--scale, 1));
   pointer-events: none;
@@ -645,6 +748,7 @@ body:has(.card.full) #credit {
 }
 
 #tooltip span {
+  white-space: pre-line;
   color: var(--text-secondary);
 }
 
@@ -757,6 +861,10 @@ tbody th {
   margin: 4px 0;
 }
 
+.loading #time-charts :is(.detail, th):empty::before {
+  content: "\00a0";
+}
+
 .loading .figures td::before {
   color: var(--text-secondary);
   content: "–";
@@ -788,6 +896,15 @@ tbody th {
 }
 
 @media (max-width: 640px) {
+  #views {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #view-buttons button {
+    padding: 6px 10px;
+  }
+
   #source-info {
     text-align: left;
   }
@@ -829,6 +946,10 @@ tbody th {
     font-size: 28px;
   }
 
+  #view-buttons button {
+    padding: 6px 8px;
+  }
+
   .card {
     padding: 20px 16px;
   }
@@ -847,7 +968,7 @@ tbody th {
     font-size: 11px;
   }
 
-  .loading .card[data-key$="_f"] .legend {
+  .loading .card:is([data-key="low_f"], [data-key="high_f"]) .legend {
     min-height: 41px; /* it takes two lines here */
   }
 }
@@ -888,6 +1009,10 @@ tbody th {
     grid-template-columns: auto auto minmax(0, 1fr);
     column-gap: 16px;
     padding: 8px 24px 28px;
+  }
+
+  #time-charts .card.full .figures {
+    display: none; /* its rows would leave too little of the chart */
   }
 
   .card.full > * {

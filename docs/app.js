@@ -74,12 +74,16 @@ function percent(share) {
 
 const ALSO_LIKELY = 0.3; // the chance at which the less likely of rain and snow is shown for a day too
 const GLIDE = 400; // milliseconds the curves take to move to another day
+const GLOW = 0.5; // how strong the shading under a curve gets
+const GRAIN_ROWS = 32; // height of the shading's picture in pixels, before it repeats
 const OLD = 60 * 60 * 1000; // milliseconds until a page that is still open loads the forecast again
 const RETRY = 2 * 60 * 1000; // milliseconds until it tries again if that fails
 
 let forecast;
 let selected = 0; // the day shown
-let showsWeek = false; // whether the weekly charts are shown instead of a day's
+
+const VIEWS = { daily: CHARTS, weekly: WEEK_CHARTS, timeline: TIME_CHARTS };
+let view = "daily";
 
 /** What a chart has a curve for: every day, or just the week. */
 const periodsOf = (chart) => (chart.isWeekly ? [forecast.week] : forecast.days);
@@ -93,6 +97,12 @@ function usedMembers(day, key) {
   const weights = day.weights?.[key] ?? day[key].map(() => 1);
   const isUsed = (_, i) => weights[i] > 0;
   return { values: day[key].filter(isUsed), weights: weights.filter(isUsed) };
+}
+
+/** A chart with its curves, which are only worked out once something needs them. */
+function fitted(chart) {
+  if (!chart.fits) (chart.isTimeline ? fitTimeline : fitChart)(chart);
+  return chart;
 }
 
 /** Fit every day at once, so each chart's axes can cover all of them and hold still. */
@@ -151,15 +161,65 @@ function svg(tag, attributes, text) {
   return element;
 }
 
-function drawChart(chart, root, isNewDay) {
-  cancelAnimationFrame(chart.frame);
-  // In full screen the drawing is scaled up as a whole, so it is laid out for a smaller space.
+/**
+ * The space a chart has to draw in, or null while it is hidden. In full screen the drawing is
+ * scaled up as a whole, so it is laid out for a smaller space.
+ */
+function layOut(chart, root) {
   const width = root.clientWidth / chart.scale;
   const height = root.clientHeight / chart.scale;
-  if (!width) return;
+  if (!width) return null;
 
   if (chart.scale === 1) root.removeAttribute("viewBox");
   else root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  return { width, height };
+}
+
+/** Say that no member has any rain or snow, with nothing to point at. */
+function showEmpty(chart, root, parts, plot) {
+  const middle = { x: (plot.left + plot.right) / 2, y: (plot.top + plot.bottom) / 2, "text-anchor": "middle" };
+  root.replaceChildren(
+    ...parts,
+    svg("text", { ...middle, class: "empty" }, `No members show measurable ${chart.noun}`)
+  );
+  root.onpointermove = root.onpointerdown = root.onkeydown = root.onkeyup = root.onfocus = null;
+  root.removeAttribute("tabindex");
+}
+
+/** The value at a position between two items of a list. */
+function between(list, position) {
+  const [before, after] = [list[Math.floor(position)], list[Math.ceil(position)]];
+  return before + (after - before) * (position % 1);
+}
+
+/**
+ * A picture of the shading, which repeats downwards. The screen's smallest color steps would line
+ * up as faint vertical stripes, so every pixel is randomly up to one step lighter or darker.
+ */
+function paintShading(width, strengthAt, surface, color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = GRAIN_ROWS;
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(width, GRAIN_ROWS);
+  for (let column = 0; column < width; column++) {
+    const strength = strengthAt((column + 0.5) / width);
+    const shade = surface.map((from, i) => from + (color[i] - from) * strength);
+    for (let row = 0; row < GRAIN_ROWS; row++) {
+      const at = 4 * (row * width + column);
+      for (let i = 0; i < 3; i++) image.data[at + i] = Math.round(shade[i] + Math.random() - Math.random());
+      image.data[at + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL();
+}
+
+function drawChart(chart, root, isNewDay) {
+  cancelAnimationFrame(chart.frame);
+  const size = layOut(chart, root);
+  if (!size) return;
+  const { width, height } = size;
 
   const { values } = usedMembers(periodsOf(chart)[shownBy(chart)], chart.key);
   const fit = chart.fits[shownBy(chart)];
@@ -205,12 +265,8 @@ function drawChart(chart, root, isNewDay) {
   const areaPath = (from, to) => `M${x(from)},${plot.bottom}L${trace(from, to)}L${x(to)},${plot.bottom}Z`;
 
   if (chart.measurable && !fit.chance) {
-    const middle = { x: (plot.left + plot.right) / 2, y: (plot.top + plot.bottom) / 2, "text-anchor": "middle" };
-    parts.push(svg("text", { ...middle, class: "empty" }, `No members show measurable ${chart.noun}`));
     chart.shown = null;
-    root.replaceChildren(...parts);
-    root.onpointermove = root.onpointerdown = root.onkeydown = root.onkeyup = root.onfocus = null;
-    root.removeAttribute("tabindex");
+    showEmpty(chart, root, parts, plot);
     return;
   }
 
@@ -219,12 +275,29 @@ function drawChart(chart, root, isNewDay) {
   const count = Math.ceil((x(xTo) - x(start)) / 2) + 1;
   const spacing = (x(xTo) - x(start)) / (count - 1);
   const heights = Array.from({ length: count }, (_, i) => y(curve(start + ((xTo - start) * i) / (count - 1))));
-  const area = svg("path", { class: "area" });
+  // The shading follows the curve's height: strongest at the peak for temperature, and where the
+  // chance is highest for rain and snow. A gradient moves along with the curve, and a smoother
+  // picture replaces it once the curve is in place.
+  const id = `glow-${chart.isWeekly ? "weekly" : "daily"}-${chart.key}`;
+  const glow = svg("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: x(start), x2: x(xTo) });
+  const stops = Array.from({ length: 41 }, (_, i) => svg("stop", { offset: i / 40 }));
+  glow.append(...stops);
+  const area = svg("path", { class: "area", fill: `url(#${id})` });
+  const picked = svg("g", {}); // the part being pointed at, behind the lines
   const line = svg("path", { class: "curve" });
   const marks = marksFor(chart).map(({ key }) => svg("line", { y2: plot.bottom, class: `mark ${key}` }));
+  const strengthsOf = (curveHeights) => {
+    const highest = chart.measurable ? plot.top : Math.min(...curveHeights);
+    return (share) => {
+      const at = between(curveHeights, share * (count - 1));
+      return GLOW * Math.max(0, (plot.bottom - at) / (plot.bottom - highest)) ** 0.8;
+    };
+  };
   const place = (positions) => {
-    const top = positions
-      .slice(0, count)
+    const curveHeights = positions.slice(0, count);
+    const strengthAt = strengthsOf(curveHeights);
+    stops.forEach((stop, i) => stop.setAttribute("stop-opacity", strengthAt(i / 40).toFixed(4)));
+    const top = curveHeights
       .map((height, i) => `${(x(start) + i * spacing).toFixed(1)},${height.toFixed(1)}`)
       .join("L");
     line.setAttribute("d", `M${top}`);
@@ -232,11 +305,23 @@ function drawChart(chart, root, isNewDay) {
     marks.forEach((mark, i) => {
       const at = positions[count + i];
       const step = Math.max(0, Math.min(count - 1, (at - x(start)) / spacing));
-      const [before, after] = [positions[Math.floor(step)], positions[Math.ceil(step)]];
       mark.setAttribute("x1", at);
       mark.setAttribute("x2", at);
-      mark.setAttribute("y1", before + (after - before) * (step % 1));
+      mark.setAttribute("y1", between(positions, step));
     });
+  };
+  const settle = () => {
+    const colorOf = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const surface = colorOf(getComputedStyle(chart.card).backgroundColor);
+    const color = colorOf(getComputedStyle(line).stroke);
+    const pixels = devicePixelRatio * chart.scale; // so that each of the picture's pixels is one on the screen
+    const across = Math.ceil((x(xTo) - x(start)) * pixels);
+    const size = { width: across / pixels, height: GRAIN_ROWS / pixels };
+    const picture = svg("image", { href: paintShading(across, strengthsOf(heights), surface, color), ...size });
+    const pattern = svg("pattern", { id: `${id}-picture`, patternUnits: "userSpaceOnUse", x: x(start), ...size });
+    picture.addEventListener("load", () => area.setAttribute("fill", `url(#${pattern.id})`));
+    pattern.append(picture);
+    glow.after(pattern);
   };
 
   const members = svg("g", isNewDay ? { class: "arriving" } : {});
@@ -245,19 +330,22 @@ function drawChart(chart, root, isNewDay) {
     members.append(svg("line", { x1: x(value), x2: x(value), y1: plot.bottom, y2: plot.bottom - 8, class: "member" }));
   }
 
-  root.replaceChildren(...parts, area, ...marks, line, members);
+  root.replaceChildren(glow, area, picked, ...parts, ...marks, line, members);
   const spots = marksFor(chart).map(({ key }) => x(chart.marks[shownBy(chart)][key]));
-  glide(chart, [...heights, ...spots], place, isNewDay);
-  addReader(chart, root, { fit, plot, x, y, xFrom, xTo, start, curve, areaPath });
+  glide(chart, [...heights, ...spots], place, settle, isNewDay);
+  addReader(chart, root, { fit, plot, x, y, xFrom, xTo, start, curve, areaPath, area, picked });
 }
 
-/** Place a chart's curve and marks, moving them from where they were if only the day changed. */
-function glide(chart, target, place, isNewDay) {
+/**
+ * Place a chart's curve and marks, moving them from where they were if only the day changed.
+ * `settle` runs once they are in place.
+ */
+function glide(chart, target, place, settle, isNewDay) {
   const from = chart.shown;
   chart.shown = target;
   place(target);
-  if (!isNewDay || from?.length !== target.length) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!isNewDay || from?.length !== target.length || isStill) return settle();
 
   const started = performance.now();
   const step = (now) => {
@@ -266,6 +354,7 @@ function glide(chart, target, place, isNewDay) {
     chart.shown = target.map((end, i) => from[i] + (end - from[i]) * share);
     place(chart.shown);
     if (passed < 1) chart.frame = requestAnimationFrame(step);
+    else settle();
   };
   chart.frame = requestAnimationFrame(step);
 }
@@ -276,7 +365,7 @@ function glide(chart, target, place, isNewDay) {
  * the chance of a range, until the mouse button, a finger or Shift is let go.
  */
 function addReader(chart, root, view) {
-  const { fit, plot, x, y, xFrom, xTo, start, curve, areaPath } = view;
+  const { fit, plot, x, y, xFrom, xTo, start, curve, areaPath, area, picked } = view;
   const hover = svg("g", {});
   root.append(hover);
 
@@ -295,11 +384,17 @@ function addReader(chart, root, view) {
     showTooltip(root, { x: x(position) * chart.scale, y: y(curve(position)) * chart.scale }, ...words);
   };
 
+  /** Keep the shading between two values and fade the rest. */
+  const pick = (from, to) => {
+    picked.replaceChildren(svg("path", { d: areaPath(from, to), class: "shaded", fill: area.getAttribute("fill") }));
+    area.classList.add("faded");
+  };
   const showPoint = () => {
     // Shade the side the words describe: "or colder" is to the left, and "or warmer" and
     // "or more" are to the right.
     const ends = chart.side === "colder" ? [start, position] : [position, xTo];
-    hover.replaceChildren(svg("path", { d: areaPath(...ends), class: "shaded" }), ...marker(position));
+    pick(...ends);
+    hover.replaceChildren(...marker(position));
     announce(readOut(chart, fit, position));
   };
   const showRange = (anchor) => {
@@ -307,12 +402,19 @@ function addReader(chart, root, view) {
     const [from, to] = [Math.min(anchor, position), Math.max(anchor, position)];
     // Under a density curve the chance is the shaded area. On an "at least" curve it is
     // the drop between the two ends, so a plain band is shaded instead.
-    const band = `M${x(from)},${plot.top}H${x(to)}V${plot.bottom}H${x(from)}Z`;
-    const shape = svg("path", { d: chart.measurable ? band : areaPath(from, to), class: "shaded" });
-    hover.replaceChildren(shape, ...marker(from), ...marker(to));
+    if (chart.measurable) {
+      const band = `M${x(from)},${plot.top}H${x(to)}V${plot.bottom}H${x(from)}Z`;
+      picked.replaceChildren(svg("path", { d: band, class: "shaded band" }));
+      area.classList.remove("faded");
+    } else {
+      pick(from, to);
+    }
+    hover.replaceChildren(...marker(from), ...marker(to));
     announce(readRange(chart, fit, from, to));
   };
   const hide = () => {
+    picked.replaceChildren();
+    area.classList.remove("faded");
     hover.replaceChildren();
     hideTooltip();
   };
@@ -452,7 +554,6 @@ function showMarks(chart) {
 /** The table at the bottom of a card, with an empty row for `showFigures` to fill in. */
 function buildFigures(chart) {
   const table = document.createElement("table");
-  table.className = "figures";
   if (chart.measurable) table.createCaption().textContent = `Chance of at least this much ${chart.noun}`;
   const headings = chart.measurable
     ? chart.thresholds.map((threshold) => `${threshold}"`)
@@ -586,16 +687,16 @@ function selectDay(i) {
 }
 
 /**
- * Switch between the charts for one day and the ones for the whole week. They are drawn when
- * their new size is noticed (`resized` in `buildPage`).
+ * Switch between the charts for one day, for the whole week, and through the week. They are
+ * drawn when their new size is noticed (`resized` in `buildPage`).
  */
-function showView(weekly) {
-  showsWeek = weekly;
-  byId("daily").hidden = weekly;
-  byId("weekly").hidden = !weekly;
-  byId("period").hidden = !weekly;
-  byId("show-daily").setAttribute("aria-pressed", !weekly);
-  byId("show-weekly").setAttribute("aria-pressed", weekly);
+function showView(name) {
+  view = name;
+  for (const other of Object.keys(VIEWS)) {
+    byId(other).hidden = other !== name;
+    byId(`show-${other}`).setAttribute("aria-pressed", other === name);
+  }
+  byId("period").hidden = name === "daily";
 }
 
 /** The first and last date of the forecast. */
@@ -604,13 +705,11 @@ function describePeriod(month) {
   return ends.map(({ date }) => formatDate(date, { month, day: "numeric" })).join(" to ");
 }
 
-/** Show the selected day or the week. When only the day changed, the curves move to their new shape. */
+/** Show the chosen view. When only the day changed, the curves move to their new shape. */
 function render(isNewDay = false) {
-  const charts = showsWeek ? WEEK_CHARTS : CHARTS;
-  if (!charts[0].fits) {
-    charts.forEach(fitChart);
-    if (!showsWeek) byId("days").replaceChildren(...forecast.days.map(buildDay));
-  }
+  const isDaily = view === "daily";
+  const charts = VIEWS[view].map(fitted);
+  if (isDaily && !byId("days").children.length) byId("days").append(...forecast.days.map(buildDay));
   const day = forecast.days[selected];
   const scale = Math.max(1, Math.min(2, innerWidth / 900, innerHeight / 620)); // for full screen
   document.documentElement.style.setProperty("--scale", fullCard() ? scale : 1);
@@ -624,27 +723,34 @@ function render(isNewDay = false) {
   for (const chart of charts) {
     const { card } = chart;
     const fit = chart.fits[shownBy(chart)];
-    const [headline, detail] = describe(chart, fit);
+    const [headline, detail] = chart.isTimeline ? describeTimeline(chart) : describe(chart, fit);
     card.querySelector(".headline").textContent = headline;
     card.querySelector(".detail").textContent = detail;
-    card.querySelector(".stepper span").textContent = showsWeek
-      ? describePeriod("short")
-      : `${weekday(day.date)}, ${formatDate(day.date, { month: "short", day: "numeric" })}`;
-    if (!showsWeek) {
+    card.querySelector(".stepper span").textContent = isDaily
+      ? `${weekday(day.date)}, ${formatDate(day.date, { month: "short", day: "numeric" })}`
+      : describePeriod("short");
+    if (isDaily) {
       const [previous, next] = card.querySelectorAll(".stepper button");
       previous.disabled = selected === 0;
       next.disabled = selected === forecast.days.length - 1;
     }
     chart.scale = card === fullCard() ? scale : 1;
-    showMarks(chart);
-    showFigures(chart, fit);
-    drawChart(chart, card.querySelector(".plot"), isNewDay);
+    const plot = card.querySelector(".plot");
+    if (chart.isTimeline) {
+      showTimelineLegend(chart);
+      showTimelineFigures(chart);
+      drawTimeline(chart, plot);
+    } else {
+      showMarks(chart);
+      showFigures(chart, fit);
+      drawChart(chart, plot, isNewDay);
+    }
   }
 
-  byId("table-day").textContent = showsWeek
-    ? describePeriod("long")
-    : formatDate(day.date, { weekday: "long", month: "long", day: "numeric" });
-  const values = showsWeek ? forecast.week : day;
+  byId("table-day").textContent = isDaily
+    ? formatDate(day.date, { weekday: "long", month: "long", day: "numeric" })
+    : describePeriod("long");
+  const values = isDaily ? day : forecast.week;
   byId("members").replaceChildren(
     ...forecast.members.map((member, i) => {
       const row = document.createElement("tr");
@@ -775,7 +881,8 @@ function showForecast(loaded) {
       `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
   }
 
-  for (const chart of [...CHARTS, ...WEEK_CHARTS]) chart.fits = null; // fitted when they are shown
+  for (const chart of Object.values(VIEWS).flat()) chart.fits = null; // fitted when they are shown
+  byId("days").replaceChildren();
   render();
 }
 
@@ -791,6 +898,8 @@ function buildPage() {
   byId("all-rain").textContent = ALL_RAIN;
   byId("snow-ratio").textContent = SNOW_RATIO;
   byId("also-likely").textContent = percent(ALSO_LIKELY);
+  byId("usual-low").textContent = `${USUAL_LOW} AM`;
+  byId("usual-high").textContent = `${USUAL_HIGH - 12} PM`;
 
   // Blank days and cards hold the page's shape until the first forecast arrives.
   byId("days").append(...Array.from({ length: DAYS }, () => document.createElement("span")));
@@ -799,9 +908,9 @@ function buildPage() {
 
   byId("charts").append(...CHARTS.map(buildCard));
   byId("week-charts").append(...WEEK_CHARTS.map(buildCard));
+  byId("time-charts").append(...TIME_CHARTS.map(buildCard));
   for (const space of document.querySelectorAll(".plot-space")) resized.observe(space);
-  byId("show-daily").addEventListener("click", () => showView(false));
-  byId("show-weekly").addEventListener("click", () => showView(true));
+  for (const name of Object.keys(VIEWS)) byId(`show-${name}`).addEventListener("click", () => showView(name));
 }
 
 /** The card for a chart, which `render` fills in. */
@@ -818,10 +927,11 @@ function buildCard(chart) {
   headline.className = "headline";
   const detail = document.createElement("p");
   detail.className = "detail";
-  if (chart.measurable) detail.textContent = `Chance of measurable ${chart.noun}.`;
-  const label =
-    `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
-    `and hold Shift to select a range.`;
+  if (chart.measurable && !chart.isTimeline) detail.textContent = `Chance of measurable ${chart.noun}.`;
+  const label = chart.isTimeline
+    ? `${chart.title} through the forecast. Use the arrow keys to read the median and the likely range at each time.`
+    : `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
+      `and hold Shift to select a range.`;
   const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
   const space = document.createElement("div");
   space.className = "plot-space";
@@ -834,14 +944,20 @@ function buildCard(chart) {
   chart.card = card;
   chart.legend = document.createElement("div");
   chart.legend.className = "legend";
-  chart.figures = buildFigures(chart);
+  chart.figures = chart.isTimeline ? document.createElement("table") : buildFigures(chart);
+  chart.figures.className = "figures";
+  if (chart.isTimeline) {
+    // The table has a column for each day, so until those are known it only holds its place.
+    const blank = Array(DAYS).fill("");
+    fillTimelineTable(chart, blank, chart.measurable ? [blank] : [blank, blank]);
+  }
   card.append(top, headline, detail, space, chart.legend, chart.figures, full);
   nameFullButton(card);
   return card;
 }
 
 /** The date in full screen, with an arrow on each side for changing days, or just the dates of the week. */
-function buildStepper({ isWeekly }) {
+function buildStepper(chart) {
   const arrow = (name, label, step) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -855,8 +971,8 @@ function buildStepper({ isWeekly }) {
   date.setAttribute("aria-live", "polite");
   const stepper = document.createElement("div");
   stepper.className = "stepper";
-  if (isWeekly) stepper.append(date);
-  else stepper.append(arrow("previous", "Previous day", -1), date, arrow("next", "Next day", 1));
+  if (CHARTS.includes(chart)) stepper.append(arrow("previous", "Previous day", -1), date, arrow("next", "Next day", 1));
+  else stepper.append(date);
   return stepper;
 }
 
@@ -928,5 +1044,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !event.defaultPrevented) setFullScreen(null);
 });
 window.addEventListener("resize", () => {
+  if (forecast) render();
+});
+// The shading's pictures have their colors painted in.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   if (forecast) render();
 });
