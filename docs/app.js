@@ -405,7 +405,7 @@ function addReader(chart, root, view) {
     if (chart.measurable) {
       const band = `M${x(from)},${plot.top}H${x(to)}V${plot.bottom}H${x(from)}Z`;
       picked.replaceChildren(svg("path", { d: band, class: "shaded band" }));
-      area.classList.remove("faded");
+      area.classList.add("faded");
     } else {
       pick(from, to);
     }
