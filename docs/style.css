@@ -244,10 +244,10 @@ header {
 }
 
 /* Side-by-side cards share row heights, so their charts line up even when the text
-   above them wraps differently. The 7 rows are the parts of a card. */
+   above them wraps differently. The 6 rows are the parts of a card. */
 .card {
   display: grid;
-  grid-row: span 7;
+  grid-row: span 6;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   position: relative;
@@ -355,7 +355,7 @@ header {
   position: fixed;
   z-index: 2;
   inset: 0;
-  grid-template-rows: auto auto auto minmax(160px, 1fr) auto auto auto;
+  grid-template-rows: auto auto auto minmax(160px, 1fr) auto auto;
   margin: 0;
   padding: 32px 40px 56px;
   border: 0;
@@ -458,36 +458,6 @@ body:has(.card.full) #credit {
 /* Browsers outline a clicked chart by default. Only keyboard users need that. */
 .plot:focus:not(:focus-visible) {
   outline: none;
-}
-
-/* The line under a chart that reports the selected range. */
-.range {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-height: 28px;
-  margin-top: 8px;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
-.range strong {
-  color: var(--text);
-  font-size: 18px;
-}
-
-.range button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.range button[hidden] {
-  display: none;
 }
 
 .card text {
@@ -669,7 +639,7 @@ tbody th {
 }
 
 .figures {
-  margin-top: 8px;
+  margin-top: 16px;
   table-layout: fixed;
 }
 
@@ -898,6 +868,7 @@ tbody th {
   }
 
   .card.full .plot-space,
+  .card.full .legend,
   .card.full .figures {
     grid-column: 1 / -1;
   }
@@ -906,11 +877,6 @@ tbody th {
     align-self: stretch;
   }
 
-  .card.full .legend {
-    grid-column: span 2;
-  }
-
-  .card.full .range,
   .card.full .legend,
   .card.full .figures {
     margin-top: 2px;

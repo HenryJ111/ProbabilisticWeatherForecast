@@ -108,11 +108,11 @@ function readOut(chart, fit, x) {
   return [percent(share), `chance of ${value}°F or ${chart.side}`];
 }
 
-/** The chance of landing inside the selected range, and the words that go with it. */
-function readRange(chart, fit) {
-  const chance = percent(fit.above(chart.range[0]) - fit.above(chart.range[1]));
-  const [from, to] = chart.range.map((value) => value.toFixed(chart.digits));
-  return [chance, chart.measurable ? `chance of ${from} to ${to} in` : `chance of ${from}° to ${to}°F`];
+/** The chance of landing inside a range, and the words that go with it. */
+function readRange(chart, fit, from, to) {
+  const chance = percent(fit.above(from) - fit.above(to));
+  const [low, high] = [from, to].map((value) => value.toFixed(chart.digits));
+  return [chance, chart.measurable ? `chance of ${low} to ${high} in` : `chance of ${low}° to ${high}°F`];
 }
 
 // ---------- Drawing ----------
@@ -182,9 +182,8 @@ function drawChart(chart, root, isNewDay) {
     parts.push(svg("text", { ...middle, class: "empty" }, `No members show measurable ${chart.noun}`));
     chart.shown = null;
     root.replaceChildren(...parts);
-    root.onpointermove = root.onpointerdown = root.onkeydown = root.onfocus = null;
+    root.onpointermove = root.onpointerdown = root.onkeydown = root.onkeyup = root.onfocus = null;
     root.removeAttribute("tabindex");
-    showRange(chart, fit);
     return;
   }
 
@@ -247,17 +246,15 @@ function glide(chart, target, place, isNewDay) {
 /**
  * Reads chances off a chart. Pointing at it, or using the arrow keys, gives the chance
  * at one value. Dragging, using two fingers, or holding Shift with the arrow keys gives
- * the chance of a range, which stays selected until it is cleared or another day is chosen.
+ * the chance of a range, until the mouse button, a finger or Shift is let go.
  */
 function addReader(chart, root, view) {
   const { fit, plot, x, y, xFrom, xTo, start, curve, areaPath } = view;
-  const selection = svg("g", {});
   const hover = svg("g", {});
-  root.append(selection, hover);
+  root.append(hover);
 
   const { digits, keyStep } = chart;
-  const limit = (value) => Math.max(start, Math.min(xTo, value));
-  const snap = (value) => Number(limit(value).toFixed(digits));
+  const snap = (value) => Number(Math.max(start, Math.min(xTo, value)).toFixed(digits));
   const middle = chart.measurable ? xTo / 4 : valueAtChance(fit, 0.5, xFrom, xTo);
   let position = snap(Math.round(middle / keyStep) * keyStep);
 
@@ -271,33 +268,22 @@ function addReader(chart, root, view) {
     showTooltip(root, { x: x(position) * chart.scale, y: y(curve(position)) * chart.scale }, ...words);
   };
 
-  const drawRange = () => {
-    showRange(chart, fit);
-    if (!chart.range) return selection.replaceChildren();
-    const [from, to] = chart.range.map(limit);
+  const showPoint = () => {
+    // Shade the side the words describe: "or colder" is to the left, and "or warmer" and
+    // "or more" are to the right.
+    const ends = chart.side === "colder" ? [start, position] : [position, xTo];
+    hover.replaceChildren(svg("path", { d: areaPath(...ends), class: "shaded" }), ...marker(position));
+    announce(readOut(chart, fit, position));
+  };
+  const showRange = (anchor) => {
+    if (anchor === position) return showPoint();
+    const [from, to] = [Math.min(anchor, position), Math.max(anchor, position)];
     // Under a density curve the chance is the shaded area. On an "at least" curve it is
     // the drop between the two ends, so a plain band is shaded instead.
     const band = `M${x(from)},${plot.top}H${x(to)}V${plot.bottom}H${x(from)}Z`;
     const shape = svg("path", { d: chart.measurable ? band : areaPath(from, to), class: "shaded" });
-    selection.replaceChildren(shape, ...marker(from), ...marker(to));
-  };
-  const showPoint = () => {
-    const parts = marker(position);
-    if (!chart.range) {
-      // Temperatures shade the side the words describe. Rain and snow fill up to the amount
-      // pointed at, because "at least 2 in" includes all of the first 2 inches.
-      const ends = chart.side === "warmer" ? [position, xTo] : [start, position];
-      parts.unshift(svg("path", { d: areaPath(...ends), class: "shaded" }));
-    }
-    hover.replaceChildren(...parts);
-    announce(readOut(chart, fit, position));
-  };
-  const selectFrom = (anchor) => {
-    chart.range = anchor === position ? null : [Math.min(anchor, position), Math.max(anchor, position)];
-    drawRange();
-    hover.replaceChildren();
-    if (chart.range) announce(readRange(chart, fit));
-    else showPoint();
+    hover.replaceChildren(shape, ...marker(from), ...marker(to));
+    announce(readRange(chart, fit, from, to));
   };
   const hide = () => {
     hover.replaceChildren();
@@ -309,7 +295,6 @@ function addReader(chart, root, view) {
   root.setAttribute("aria-valuemax", xTo);
   root.setAttribute("aria-valuenow", position);
   root.setAttribute("aria-valuetext", readOut(chart, fit, position).join(" "));
-  drawRange();
 
   const valueAt = (event) => {
     const at = (event.clientX - root.getBoundingClientRect().left) / chart.scale;
@@ -335,13 +320,12 @@ function addReader(chart, root, view) {
         clientX: event.clientX,
         moved: false,
         done: false,
-        earlier: chart.range,
       };
     }
     root.setPointerCapture(event.pointerId);
     position = valueAt(event);
     if (press.second === null) showPoint();
-    else selectFrom(press.anchor);
+    else showRange(press.anchor);
   };
   root.onpointermove = (event) => {
     const value = valueAt(event);
@@ -350,38 +334,35 @@ function addReader(chart, root, view) {
       showPoint();
       return;
     }
-    if (press.done || !isPressing(event)) return;
-    // A few pixels of movement separate a drag from an unsteady click.
-    if (Math.abs(event.clientX - press.clientX) > 4) press.moved = true;
-
+    if (!isPressing(event)) return;
     // The first finger holds the start of the range, and the other pointer the end.
     if (press.touch && event.pointerId === press.first) press.anchor = value;
+    if (press.done) return;
+
+    // A few pixels of movement separate a drag from an unsteady click.
+    if (Math.abs(event.clientX - press.clientX) > 4) press.moved = true;
     if (press.second === null || event.pointerId === press.second) position = value;
 
     const selecting = press.touch ? press.second !== null : press.moved;
-    if (selecting) selectFrom(press.anchor);
+    if (selecting) showRange(press.anchor);
     else showPoint();
   };
   root.onpointerup = (event) => {
     if (!press || !isPressing(event)) return;
     if (press.second !== null) {
-      // One of two fingers lifted. Keep the range, whatever the other finger does next.
+      // One of two fingers lifted. The other one does nothing until it gets company again.
       if (event.pointerId === press.first) {
         press.first = press.second;
         press.anchor = position;
       }
       press.second = null;
       press.done = true;
-      press.earlier = chart.range;
       hide();
       return;
     }
-    if (press.done || press.moved) {
-      hide();
-    } else {
-      chart.range = null;
-      drawRange();
-    }
+    // A mouse is still pointing at a value. If it is outside the chart, `onpointerleave` follows.
+    if (press.touch) hide();
+    else showPoint();
     press = null;
   };
   // Stop two fingers from scrolling the page, and a finger held still from opening a menu.
@@ -393,33 +374,34 @@ function addReader(chart, root, view) {
   };
   // The browser cancels the press when a touch turns out to be a page scroll.
   root.onpointercancel = () => {
-    if (press) chart.range = press.earlier;
     press = null;
-    drawRange();
     hide();
   };
-  root.onpointerleave = root.onblur = hide;
+  root.onpointerleave = hide;
 
   let keyAnchor = null;
+  const leave = () => {
+    keyAnchor = null;
+    hide();
+  };
+  root.onblur = leave;
   root.onfocus = () => {
     if (root.matches(":focus-visible")) showPoint();
   };
   root.onkeydown = (event) => {
-    if (event.key === "Escape") {
-      if (chart.range) event.preventDefault(); // clears the range, and doesn't also leave full screen
-      keyAnchor = null;
-      chart.range = null;
-      drawRange();
-      hide();
-      return;
-    }
+    if (event.key === "Escape") return leave();
     const direction = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (!direction) return;
     event.preventDefault();
     keyAnchor = event.shiftKey ? (keyAnchor ?? position) : null;
     position = snap((Math.round(position / keyStep) + direction) * keyStep);
     if (keyAnchor === null) showPoint();
-    else selectFrom(keyAnchor);
+    else showRange(keyAnchor);
+  };
+  root.onkeyup = (event) => {
+    if (event.key !== "Shift" || keyAnchor === null) return;
+    keyAnchor = null;
+    showPoint();
   };
 }
 
@@ -474,23 +456,6 @@ function showFigures(chart, fit) {
     cells[i].textContent = figure;
     cells[i].classList.toggle("zero", figure === "0%");
   });
-}
-
-/** The line under each chart: the selected range, or how to select one. */
-function showRange(chart, fit) {
-  const [text, button] = chart.rangeLine.children;
-  button.hidden = !chart.range;
-  if (!chart.range) {
-    const isEmpty = chart.measurable && !fit.chance;
-    const isTouch = matchMedia("(pointer: coarse)").matches;
-    const hint = isTouch ? "Use two fingers to select a range." : "Drag to get the chance of a range.";
-    text.textContent = isEmpty ? "" : hint;
-    return;
-  }
-  const [chance, detail] = readRange(chart, fit);
-  const strong = document.createElement("strong");
-  strong.textContent = chance;
-  text.replaceChildren(strong, ` ${detail}`);
 }
 
 function showTooltip(root, at, value, detail) {
@@ -590,7 +555,6 @@ function buildDay(day, i) {
 function selectDay(i) {
   if (i === selected || !forecast.days[i]) return;
   selected = i;
-  for (const chart of CHARTS) chart.range = null;
   render(true);
 }
 
@@ -709,11 +673,8 @@ function showBlend(parts) {
     `how far off they usually were at Hood River’s airport from February to December 2026.`;
 }
 
-/**
- * Put a newly loaded forecast on the page, staying on the same date if it has it. A refresh
- * of that date also keeps the selected ranges.
- */
-function showForecast(loaded, isRefresh) {
+/** Put a newly loaded forecast on the page, staying on the same date if it has it. */
+function showForecast(loaded) {
   const date = forecast?.days[selected].date;
   forecast = loaded;
   selected = Math.max(0, forecast.days.findIndex((day) => day.date === date));
@@ -747,11 +708,7 @@ function showForecast(loaded, isRefresh) {
       `lows were usually 2 to 5°F warmer than Hood River’s airport, which only the blend makes up for.`;
   }
 
-  const isSameDate = forecast.days[selected].date === date;
-  for (const chart of CHARTS) {
-    if (!isRefresh || !isSameDate) chart.range = null;
-    fitChart(chart);
-  }
+  CHARTS.forEach(fitChart);
   byId("days").replaceChildren(...forecast.days.map(buildDay));
   render();
 }
@@ -791,17 +748,6 @@ function buildPage() {
     const label =
       `${chart.title} distribution. Use the arrow keys to read the chance at each value, ` +
       `and hold Shift to select a range.`;
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.textContent = "Clear";
-    clear.hidden = true;
-    clear.addEventListener("click", () => {
-      chart.range = null;
-      render();
-    });
-    chart.rangeLine = document.createElement("div");
-    chart.rangeLine.className = "range";
-    chart.rangeLine.append(document.createElement("span"), clear);
     chart.legend = document.createElement("div");
     chart.legend.className = "legend";
     const plot = svg("svg", { class: "plot", role: "slider", "aria-label": label });
@@ -815,7 +761,7 @@ function buildPage() {
     full.className = "full-button";
     full.append(icon("enlarge"), icon("shrink"));
     full.addEventListener("click", () => setFullScreen(card === fullCard() ? null : card));
-    card.append(top, headline, detail, space, chart.legend, chart.rangeLine, chart.figures, full);
+    card.append(top, headline, detail, space, chart.legend, chart.figures, full);
     nameFullButton(card);
     byId("charts").append(card);
   }
@@ -871,7 +817,7 @@ async function loadModel(isRefresh = false) {
   if (!loaded) setFullScreen(null);
   byId("forecast").classList.remove("loading");
   byId("forecast").hidden = !loaded;
-  if (loaded) showForecast(loaded, isRefresh);
+  if (loaded) showForecast(loaded);
   else {
     latest.loaded = 0;
     byId("run").textContent = `The ${model.name} forecast could not be loaded. Try refreshing the page.`;
