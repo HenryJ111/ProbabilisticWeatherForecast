@@ -145,7 +145,7 @@ function timeAt(hour) {
 function describeTimeline(chart) {
   if (!chart.measurable) {
     const [low, high] = WEEK_CHARTS.map((week) => describe(week, fitted(week).fits[0])[0]);
-    return [`${low.replace("F", "")} to ${high}`, "Median low and high of the week."];
+    return [`${low.replace("F", "")} to ${high}`, "Median lowest low and highest high of the week."];
   }
   const { date } = forecast.days.at(-1);
   const end = formatDate(date, { month: "short", day: "numeric" });

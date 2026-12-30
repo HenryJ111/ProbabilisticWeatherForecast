@@ -500,6 +500,7 @@ body:has(.card.full) #credit {
 }
 
 .detail {
+  text-wrap: balance; /* no single word on a second line */
   margin: 0 0 16px;
   color: var(--text-secondary);
   font-size: 14px;
